@@ -35,6 +35,8 @@ export interface Settings {
   gaugePressures: boolean;
   /** Added to gauge pressures to get absolute pressures (bar). */
   atmosphericPressure: number;
+  /** Maximum O2 partial pressure used for the MOD (bar). */
+  maxPpO2: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -45,6 +47,7 @@ export const DEFAULT_SETTINGS: Settings = {
   temperatureC: 20,
   gaugePressures: true,
   atmosphericPressure: 1.01325,
+  maxPpO2: 1.4,
 };
 
 export interface CylinderState {
@@ -59,7 +62,8 @@ export type BlendError =
   | 'invalidSettings'
   | 'targetBelowLeanGas'
   | 'targetAboveRichGas'
-  | 'impossible';
+  | 'impossible'
+  | 'finalBelowStart';
 
 export interface PartialPressurePlan {
   ok: true;
@@ -121,7 +125,9 @@ function validSettings(s: Settings): boolean {
     Number.isFinite(s.temperatureC) &&
     s.temperatureC > -273.15 &&
     Number.isFinite(s.atmosphericPressure) &&
-    s.atmosphericPressure >= 0
+    s.atmosphericPressure >= 0 &&
+    Number.isFinite(s.maxPpO2) &&
+    s.maxPpO2 > 0
   );
 }
 
@@ -233,4 +239,114 @@ export function planStick(
     final: target.pressure,
     added: target.pressure - startP,
   };
+}
+
+export interface TopOffResult {
+  ok: true;
+  /** O2 fraction in the cylinder after topping off. */
+  fO2: number;
+  pressure: number;
+  added: number;
+}
+
+/**
+ * Tops off a cylinder holding `start` with a gas of O2 fraction `topO2` up to
+ * `finalPressure`, and returns the resulting mix.
+ */
+export function planTopOff(
+  start: CylinderState,
+  topO2: number,
+  finalPressure: number,
+  s: Settings,
+): TopOffResult | Failure {
+  if (!validSettings(s)) return { ok: false, error: 'invalidSettings' };
+  const final = { fO2: topO2, pressure: finalPressure };
+  if (!validState(start, s) || !validState(final, s)) return { ok: false, error: 'invalidInput' };
+  if (finalPressure < start.pressure - EPS) return { ok: false, error: 'finalBelowStart' };
+
+  const n0 = amount(start.fO2, start.pressure, s);
+  // The final amount depends on the final mix only through the gas model, so a
+  // fixed-point iteration converges at once for an ideal gas and in a few steps
+  // for van der Waals.
+  let xf = start.fO2;
+  for (let i = 0; i < 50; i++) {
+    const nf = amount(xf, finalPressure, s);
+    const next = nf > EPS ? (n0 * start.fO2 + (nf - n0) * topO2) / nf : topO2;
+    if (Math.abs(next - xf) < 1e-12) {
+      xf = next;
+      break;
+    }
+    xf = next;
+  }
+  return { ok: true, fO2: xf, pressure: finalPressure, added: finalPressure - start.pressure };
+}
+
+export interface CylinderWithVolume extends CylinderState {
+  /** Water volume in litres. */
+  volume: number;
+}
+
+export interface EqualizeResult {
+  ok: true;
+  /** Common pressure after equalizing. */
+  pressure: number;
+  /** Which cylinder gives gas, or null when the pressures are already equal. */
+  donor: 'a' | 'b' | null;
+  /** O2 fractions after equalizing. */
+  aO2: number;
+  bO2: number;
+}
+
+/**
+ * Connects two cylinders until their pressures are equal. Gas only flows from
+ * the higher-pressure cylinder, so its mix is unchanged; the other cylinder
+ * receives that gas and its mix changes.
+ */
+export function planEqualize(
+  a: CylinderWithVolume,
+  b: CylinderWithVolume,
+  s: Settings,
+): EqualizeResult | Failure {
+  if (!validSettings(s)) return { ok: false, error: 'invalidSettings' };
+  const volumesOk = [a.volume, b.volume].every((v) => Number.isFinite(v) && v > 0);
+  if (!validState(a, s) || !validState(b, s) || !volumesOk)
+    return { ok: false, error: 'invalidInput' };
+
+  if (Math.abs(a.pressure - b.pressure) < EPS)
+    return { ok: true, pressure: a.pressure, donor: null, aO2: a.fO2, bO2: b.fO2 };
+
+  const [hi, lo, donor] = a.pressure > b.pressure ? [a, b, 'a' as const] : [b, a, 'b' as const];
+  const nHi = amount(hi.fO2, hi.pressure, s) * hi.volume;
+  const nLo = amount(lo.fO2, lo.pressure, s) * lo.volume;
+
+  // For a common pressure p, the donor keeps amount(hi.fO2, p) and the rest
+  // goes to the receiver. The root of (receiver pressure - p) lies between
+  // the two starting pressures.
+  const receiver = (p: number) => {
+    const moved = nHi - amount(hi.fO2, p, s) * hi.volume;
+    const n = nLo + moved;
+    const x = (nLo * lo.fO2 + moved * hi.fO2) / n;
+    return { x, p: pressureOf(n / lo.volume, x, s) };
+  };
+  let pLo = lo.pressure;
+  let pHi = hi.pressure;
+  for (let i = 0; i < 200; i++) {
+    const mid = (pLo + pHi) / 2;
+    if (receiver(mid).p > mid) pLo = mid;
+    else pHi = mid;
+  }
+  const pressure = (pLo + pHi) / 2;
+  const loO2 = receiver(pressure).x;
+  return donor === 'a'
+    ? { ok: true, pressure, donor, aO2: a.fO2, bO2: loO2 }
+    : { ok: true, pressure, donor, aO2: loO2, bO2: b.fO2 };
+}
+
+/**
+ * Maximum operating depth in metres of sea water:
+ *   MOD = 10 msw/bar * (ppO2max / FO2 - 1)
+ * Source: https://en.wikipedia.org/wiki/Maximum_operating_depth (section "Formula").
+ */
+export function modMetres(fO2: number, maxPpO2: number): number {
+  return 10 * (maxPpO2 / fO2 - 1);
 }

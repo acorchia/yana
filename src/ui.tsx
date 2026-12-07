@@ -77,6 +77,34 @@ export function Segmented<T extends string | boolean>(props: {
   );
 }
 
+/** Wrapping grid of tab buttons, three per row. */
+export function TabGrid<T extends string>(props: {
+  options: { value: T; label: string }[];
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <View style={styles.tabGrid}>
+      {props.options.map((o) => {
+        const selected = o.value === props.value;
+        return (
+          <Pressable
+            key={o.value}
+            onPress={() => props.onChange(o.value)}
+            style={[styles.tab, selected && styles.segmentSelected]}
+            accessibilityRole="tab"
+            accessibilityState={{ selected }}
+          >
+            <Text style={[styles.segmentText, selected && styles.segmentTextSelected]}>
+              {o.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 export function Steps({ steps }: { steps: string[] }) {
   return (
     <View>
@@ -142,6 +170,19 @@ export const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   segmentSelected: { backgroundColor: colors.accent },
+  tabGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  tab: {
+    flexBasis: '31%',
+    flexGrow: 1,
+    borderWidth: 1,
+    borderColor: colors.accent,
+    borderRadius: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 44,
+  },
   segmentText: { color: colors.accent, fontSize: 15, fontWeight: '500', textAlign: 'center' },
   segmentTextSelected: { color: colors.accentText },
   step: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 10 },

@@ -2,23 +2,28 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { planPartialPressure, planStick } from './src/blending';
+import { planEqualize, planPartialPressure, planStick, planTopOff } from './src/blending';
 import {
   AppState,
   DEFAULT_SETTINGS_FORM,
   DEFAULT_STATE,
+  EqualizeForm,
   MixForm,
   SettingsForm,
+  TopOffForm,
   formatNumber,
+  fromPercent,
   loadState,
+  parseNumber,
   saveState,
   toCylinders,
   toSettings,
 } from './src/form';
 import { Language, STRINGS, Strings } from './src/i18n';
-import { Card, Message, NumberField, Row, Segmented, Steps, colors } from './src/ui';
+import { NitroxLabel, formatPercent } from './src/label';
+import { Card, Message, NumberField, Row, Segmented, Steps, TabGrid, colors } from './src/ui';
 
-type Tab = 'partialPressure' | 'stick' | 'settings';
+type Tab = 'partialPressure' | 'stick' | 'topOff' | 'equalize' | 'settings';
 
 export default function App() {
   const [state, setState] = useState<AppState>(DEFAULT_STATE);
@@ -44,12 +49,14 @@ export default function App() {
         <StatusBar style="dark" />
         <Text style={appStyles.title}>{t.appTitle}</Text>
         <View style={appStyles.tabs}>
-          <Segmented<Tab>
+          <TabGrid<Tab>
             value={tab}
             onChange={setTab}
             options={[
               { value: 'partialPressure', label: t.tabPartialPressure },
               { value: 'stick', label: t.tabStick },
+              { value: 'topOff', label: t.tabTopOff },
+              { value: 'equalize', label: t.tabEqualize },
               { value: 'settings', label: t.tabSettings },
             ]}
           />
@@ -65,6 +72,20 @@ export default function App() {
                 form={state.settings}
                 onChange={(settings) => setState({ ...state, settings })}
               />
+            ) : tab === 'topOff' ? (
+              <TopOffScreen
+                t={t}
+                form={state.topOff}
+                settings={state.settings}
+                onChange={(topOff) => setState({ ...state, topOff })}
+              />
+            ) : tab === 'equalize' ? (
+              <EqualizeScreen
+                t={t}
+                form={state.equalize}
+                settings={state.settings}
+                onChange={(equalize) => setState({ ...state, equalize })}
+              />
             ) : (
               <MixScreen
                 t={t}
@@ -78,6 +99,54 @@ export default function App() {
         </KeyboardAvoidingView>
       </SafeAreaView>
     </SafeAreaProvider>
+  );
+}
+
+/** Pair of O2 / pressure fields. */
+function GasFields(props: {
+  t: Strings;
+  o2: string;
+  pressure: string;
+  onO2: (text: string) => void;
+  onPressure: (text: string) => void;
+  pressureLabel?: string;
+}) {
+  return (
+    <Row>
+      <NumberField label={props.t.o2} unit="%" value={props.o2} onChange={props.onO2} />
+      <NumberField
+        label={props.pressureLabel ?? props.t.pressure}
+        unit="bar"
+        value={props.pressure}
+        onChange={props.onPressure}
+      />
+    </Row>
+  );
+}
+
+function LabelCard(props: {
+  t: Strings;
+  settings: SettingsForm;
+  labels: { fO2: number; caption?: string }[];
+}) {
+  const maxPpO2 = parseNumber(props.settings.maxPpO2);
+  if (!Number.isFinite(maxPpO2) || maxPpO2 <= 0) return null;
+  return (
+    <Card>
+      <View style={appStyles.labels}>
+        {props.labels.map((l, i) => (
+          <NitroxLabel
+            key={i}
+            fO2={l.fO2}
+            maxPpO2={maxPpO2}
+            t={props.t}
+            language={props.settings.language}
+            caption={l.caption}
+          />
+        ))}
+      </View>
+      <Text style={appStyles.note}>{props.t.labelNote}</Text>
+    </Card>
   );
 }
 
@@ -100,26 +169,22 @@ function MixScreen(props: {
   return (
     <>
       <Card title={t.start}>
-        <Row>
-          <NumberField label={t.o2} unit="%" value={form.startO2} onChange={set('startO2')} />
-          <NumberField
-            label={t.pressure}
-            unit="bar"
-            value={form.startPressure}
-            onChange={set('startPressure')}
-          />
-        </Row>
+        <GasFields
+          t={t}
+          o2={form.startO2}
+          pressure={form.startPressure}
+          onO2={set('startO2')}
+          onPressure={set('startPressure')}
+        />
       </Card>
       <Card title={t.target}>
-        <Row>
-          <NumberField label={t.o2} unit="%" value={form.targetO2} onChange={set('targetO2')} />
-          <NumberField
-            label={t.pressure}
-            unit="bar"
-            value={form.targetPressure}
-            onChange={set('targetPressure')}
-          />
-        </Row>
+        <GasFields
+          t={t}
+          o2={form.targetO2}
+          pressure={form.targetPressure}
+          onO2={set('targetO2')}
+          onPressure={set('targetPressure')}
+        />
       </Card>
       <Card title={t.result}>
         {outcome.error ? (
@@ -131,6 +196,9 @@ function MixScreen(props: {
         )}
         <Text style={appStyles.note}>{t.analyse}</Text>
       </Card>
+      {outcome.error ? null : (
+        <LabelCard t={t} settings={props.settings} labels={[{ fO2: fromPercent(form.targetO2) }]} />
+      )}
     </>
   );
 }
@@ -168,6 +236,145 @@ function describePlan(
   return { steps };
 }
 
+function TopOffScreen(props: {
+  t: Strings;
+  form: TopOffForm;
+  settings: SettingsForm;
+  onChange: (form: TopOffForm) => void;
+}) {
+  const { t, form } = props;
+  const lang = props.settings.language;
+  const set = (key: keyof TopOffForm) => (text: string) => props.onChange({ ...form, [key]: text });
+
+  const result = useMemo(
+    () =>
+      planTopOff(
+        { fO2: fromPercent(form.startO2), pressure: parseNumber(form.startPressure) },
+        fromPercent(form.topO2),
+        parseNumber(form.finalPressure),
+        toSettings(props.settings),
+      ),
+    [form, props.settings],
+  );
+
+  return (
+    <>
+      <Card title={t.start}>
+        <GasFields
+          t={t}
+          o2={form.startO2}
+          pressure={form.startPressure}
+          onO2={set('startO2')}
+          onPressure={set('startPressure')}
+        />
+      </Card>
+      <Card title={t.topOffGas}>
+        <GasFields
+          t={t}
+          o2={form.topO2}
+          pressure={form.finalPressure}
+          pressureLabel={t.finalPressure}
+          onO2={set('topO2')}
+          onPressure={set('finalPressure')}
+        />
+      </Card>
+      <Card title={t.inCylinder}>
+        {result.ok ? (
+          <Text style={appStyles.big}>
+            {t.resultMix(formatPercent(result.fO2, lang), formatNumber(result.pressure, 1, lang))}
+          </Text>
+        ) : (
+          <Message text={t.errors[result.error]} warning />
+        )}
+        <Text style={appStyles.note}>{t.analyse}</Text>
+      </Card>
+      {result.ok ? (
+        <LabelCard t={t} settings={props.settings} labels={[{ fO2: result.fO2 }]} />
+      ) : null}
+    </>
+  );
+}
+
+function EqualizeScreen(props: {
+  t: Strings;
+  form: EqualizeForm;
+  settings: SettingsForm;
+  onChange: (form: EqualizeForm) => void;
+}) {
+  const { t, form } = props;
+  const lang = props.settings.language;
+  const set = (key: keyof EqualizeForm) => (text: string) =>
+    props.onChange({ ...form, [key]: text });
+
+  const result = useMemo(
+    () =>
+      planEqualize(
+        {
+          fO2: fromPercent(form.aO2),
+          pressure: parseNumber(form.aPressure),
+          volume: parseNumber(form.aVolume),
+        },
+        {
+          fO2: fromPercent(form.bO2),
+          pressure: parseNumber(form.bPressure),
+          volume: parseNumber(form.bVolume),
+        },
+        toSettings(props.settings),
+      ),
+    [form, props.settings],
+  );
+
+  const cylinder = (prefix: 'a' | 'b', title: string) => (
+    <Card title={title}>
+      <GasFields
+        t={t}
+        o2={form[`${prefix}O2`]}
+        pressure={form[`${prefix}Pressure`]}
+        onO2={set(`${prefix}O2`)}
+        onPressure={set(`${prefix}Pressure`)}
+      />
+      <Row>
+        <NumberField
+          label={t.volume}
+          unit="L"
+          value={form[`${prefix}Volume`]}
+          onChange={set(`${prefix}Volume`)}
+        />
+        <View style={appStyles.flex} />
+      </Row>
+    </Card>
+  );
+
+  return (
+    <>
+      {cylinder('a', t.cylinder1)}
+      {cylinder('b', t.cylinder2)}
+      <Card title={t.afterEqualize}>
+        {result.ok ? (
+          <>
+            <Text style={appStyles.big}>{t.equalPressure(formatNumber(result.pressure, 1, lang))}</Text>
+            <Text style={appStyles.big}>{t.cylinderMix(t.cylinder1, formatPercent(result.aO2, lang))}</Text>
+            <Text style={appStyles.big}>{t.cylinderMix(t.cylinder2, formatPercent(result.bO2, lang))}</Text>
+            <Text style={appStyles.note}>{t.donorNote}</Text>
+          </>
+        ) : (
+          <Message text={t.errors[result.error]} warning />
+        )}
+      </Card>
+      {result.ok ? (
+        <LabelCard
+          t={t}
+          settings={props.settings}
+          labels={[
+            { fO2: result.aO2, caption: t.cylinder1 },
+            { fO2: result.bO2, caption: t.cylinder2 },
+          ]}
+        />
+      ) : null}
+    </>
+  );
+}
+
 function SettingsScreen(props: {
   t: Strings;
   form: SettingsForm;
@@ -192,6 +399,12 @@ function SettingsScreen(props: {
           unit="%"
           value={form.stickMaxO2}
           onChange={set('stickMaxO2')}
+        />
+        <NumberField
+          label={t.settingMaxPpO2}
+          unit="bar"
+          value={form.maxPpO2}
+          onChange={set('maxPpO2')}
         />
       </Card>
       <Card title={t.settingModel}>
@@ -264,6 +477,8 @@ const appStyles = StyleSheet.create({
   tabs: { paddingHorizontal: 16, paddingBottom: 12 },
   content: { paddingHorizontal: 16, paddingBottom: 32 },
   note: { fontSize: 13, color: colors.muted, marginTop: 10 },
+  big: { fontSize: 18, color: colors.text, marginBottom: 6 },
+  labels: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 16 },
   spacer: { height: 12 },
   resetButton: {
     alignSelf: 'center',

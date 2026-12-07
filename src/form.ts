@@ -19,12 +19,31 @@ export interface SettingsForm {
   temperatureC: string;
   gaugePressures: boolean;
   atmosphericPressure: string;
+  maxPpO2: string;
   language: Language;
+}
+
+export interface TopOffForm {
+  startO2: string;
+  startPressure: string;
+  topO2: string;
+  finalPressure: string;
+}
+
+export interface EqualizeForm {
+  aO2: string;
+  aPressure: string;
+  aVolume: string;
+  bO2: string;
+  bPressure: string;
+  bVolume: string;
 }
 
 export interface AppState {
   partialPressure: MixForm;
   stick: MixForm;
+  topOff: TopOffForm;
+  equalize: EqualizeForm;
   settings: SettingsForm;
 }
 
@@ -47,12 +66,31 @@ export const DEFAULT_SETTINGS_FORM: SettingsForm = {
   temperatureC: String(DEFAULT_SETTINGS.temperatureC),
   gaugePressures: DEFAULT_SETTINGS.gaugePressures,
   atmosphericPressure: String(DEFAULT_SETTINGS.atmosphericPressure),
+  maxPpO2: String(DEFAULT_SETTINGS.maxPpO2),
   language: 'fr',
+};
+
+export const DEFAULT_TOP_OFF: TopOffForm = {
+  startO2: '40',
+  startPressure: '50',
+  topO2: '20.9',
+  finalPressure: '200',
+};
+
+export const DEFAULT_EQUALIZE: EqualizeForm = {
+  aO2: '32',
+  aPressure: '200',
+  aVolume: '12',
+  bO2: '20.9',
+  bPressure: '50',
+  bVolume: '12',
 };
 
 export const DEFAULT_STATE: AppState = {
   partialPressure: DEFAULT_MIX,
   stick: DEFAULT_MIX,
+  topOff: DEFAULT_TOP_OFF,
+  equalize: DEFAULT_EQUALIZE,
   settings: DEFAULT_SETTINGS_FORM,
 };
 
@@ -84,7 +122,12 @@ export function toSettings(form: SettingsForm): Settings {
     temperatureC: parseNumber(form.temperatureC),
     gaugePressures: form.gaugePressures,
     atmosphericPressure: parseNumber(form.atmosphericPressure),
+    maxPpO2: parseNumber(form.maxPpO2),
   };
+}
+
+export function fromPercent(text: string): number {
+  return parseNumber(text) / 100;
 }
 
 const STORAGE_KEY = 'yana/state/v1';
@@ -97,6 +140,8 @@ export async function loadState(): Promise<AppState> {
     return {
       partialPressure: { ...DEFAULT_MIX, ...saved.partialPressure },
       stick: { ...DEFAULT_MIX, ...saved.stick },
+      topOff: { ...DEFAULT_TOP_OFF, ...saved.topOff },
+      equalize: { ...DEFAULT_EQUALIZE, ...saved.equalize },
       settings: { ...DEFAULT_SETTINGS_FORM, ...saved.settings },
     };
   } catch {

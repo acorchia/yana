@@ -8,6 +8,13 @@ Expo / React Native app (Android and iOS) for nitrox blending.
   give the steps: bleed down to X bar if needed, add O2 up to Y bar, top off with air.
 - **Stick** (continuous blending): same inputs give the O2 % the stick must deliver and,
   if needed, the pressure to bleed the cylinder down to first.
+- **Top-off**: cylinder now, top-off gas and final pressure give the mix in the cylinder.
+- **Equalize**: two cylinders (O2 %, pressure, volume) give the common pressure and the mix
+  in each. Gas only flows out of the higher-pressure cylinder, so its mix is unchanged.
+
+Every mode draws a cylinder label: Nx (O2 %), MOD and date. MOD uses
+`10 msw/bar × (ppO2max / FO2 − 1)` (<https://en.wikipedia.org/wiki/Maximum_operating_depth>),
+rounded down to the metre, with ppO2max from Settings.
 
 ## Running
 
@@ -54,6 +61,7 @@ Gas models (`src/gas.ts`):
 | O2 in air | 20.9 % |
 | Fill gas O2 (partial pressure) | 100 % |
 | Stick maximum O2 | 40 % |
+| Maximum ppO2 for the MOD | 1.4 bar |
 | Gas model | ideal |
 | Temperature (van der Waals only) | 20 °C |
 | Pressures are gauge readings | yes, absolute = gauge + 1.01325 bar |
