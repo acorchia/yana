@@ -1,4 +1,4 @@
-// Draws the Yana icon (a nitrox cylinder on an ocean background) and writes every
+// Draws the Yana icon (a nitrox "EAN" cylinder label with a large Y) and writes every
 // icon file the app uses. Run `node scripts/make-icons.js` after changing the drawing.
 //
 // Sizes follow:
@@ -6,91 +6,95 @@
 //   https://docs.expo.dev/develop/user-interface/splash-screen-and-app-icon/
 // - Android adaptive icons: 108 dp layers, logo within the central 66 dp.
 //   https://developer.android.com/develop/ui/views/launch/icon_design_adaptive
+//
+// Letters are drawn as strokes, so the result does not depend on installed fonts.
 const fs = require('fs');
 const path = require('path');
 const { Resvg } = require('@resvg/resvg-js');
 
 const ROOT = path.join(__dirname, '..');
 const SIZE = 1024;
+// Android safe zone: 66 dp out of 108 dp, centred.
+const SAFE = Math.round((SIZE * 66) / 108);
+const SAFE_OFFSET = (SIZE - SAFE) / 2;
 
-const OCEAN_TOP = '#0E86B8';
-const OCEAN_BOTTOM = '#05324A';
 const YELLOW = '#FFD60A';
 const GREEN = '#1B7A3A';
-const INK = '#13212E';
-const STEEL = '#C8D1D9';
+const INK = '#111111';
 
-// Cylinder in its own 360 x 700 box: valve on top, dome, body, nitrox band, "Y".
-const BODY = 'M30,240 A150,150 0 0 1 330,240 L330,640 Q330,690 280,690 L80,690 Q30,690 30,640 Z';
-const Y_STROKES = 'M112,390 L180,480 L248,390 M180,480 L180,600';
-
-function cylinder({ mono = false } = {}) {
-  if (mono) {
-    // Single colour silhouette; the band and the "Y" are cut out so the shape still reads.
-    return `
-      <mask id="cut" maskUnits="userSpaceOnUse" x="0" y="0" width="360" height="700">
-        <rect x="0" y="0" width="360" height="700" fill="#fff"/>
-        <rect x="0" y="196" width="360" height="14" fill="#000"/>
-        <rect x="0" y="296" width="360" height="14" fill="#000"/>
-        <path d="${Y_STROKES}" stroke="#000" stroke-width="46" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-      </mask>
-      <rect x="110" y="26" width="140" height="34" rx="17" fill="#fff"/>
-      <rect x="152" y="0" width="56" height="96" rx="10" fill="#fff"/>
-      <path d="${BODY}" fill="#fff" mask="url(#cut)"/>`;
-  }
-  return `
-    <clipPath id="body"><path d="${BODY}"/></clipPath>
-    <rect x="110" y="26" width="140" height="34" rx="17" fill="${STEEL}"/>
-    <rect x="152" y="0" width="56" height="96" rx="10" fill="${STEEL}"/>
-    <path d="${BODY}" fill="${YELLOW}"/>
-    <g clip-path="url(#body)">
-      <rect x="0" y="200" width="360" height="106" fill="${GREEN}"/>
-      <rect x="0" y="0" width="360" height="700" fill="url(#shade)"/>
-    </g>
-    <rect x="62" y="330" width="26" height="300" rx="13" fill="#fff" opacity="0.35"/>
-    <path d="${Y_STROKES}" stroke="${INK}" stroke-width="46" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`;
+/** "EAN" as stroked letters, centred on (cx, cy), letter height h. */
+function eanPath(cx, cy, h) {
+  const w = 0.72 * h;
+  const gap = 0.36 * h;
+  const total = 3 * w + 2 * gap;
+  const y = cy - h / 2;
+  let x = cx - total / 2;
+  const e = `M${x + w},${y} L${x},${y} L${x},${y + h} L${x + w},${y + h} M${x},${y + h / 2} L${x + 0.85 * w},${y + h / 2}`;
+  x += w + gap;
+  const a = `M${x},${y + h} L${x + w / 2},${y} L${x + w},${y + h} M${x + 0.22 * w},${y + 0.66 * h} L${x + 0.78 * w},${y + 0.66 * h}`;
+  x += w + gap;
+  const n = `M${x},${y + h} L${x},${y} L${x + w},${y + h} L${x + w},${y}`;
+  return `${e} ${a} ${n}`;
 }
 
-const DEFS = `
-  <defs>
-    <linearGradient id="ocean" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="${OCEAN_TOP}"/>
-      <stop offset="1" stop-color="${OCEAN_BOTTOM}"/>
-    </linearGradient>
-    <linearGradient id="shade" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#000" stop-opacity="0"/>
-      <stop offset="0.7" stop-color="#000" stop-opacity="0"/>
-      <stop offset="1" stop-color="#000" stop-opacity="0.22"/>
-    </linearGradient>
-  </defs>`;
+/** Large Y inside a square frame (x, y, size). */
+function yPath(x, y, s) {
+  const cx = x + s / 2;
+  const top = y + 0.43 * s;
+  const mid = y + 0.66 * s;
+  const bottom = y + 0.9 * s;
+  const arm = 0.25 * s;
+  return `M${cx - arm},${top} L${cx},${mid} L${cx + arm},${top} M${cx},${mid} L${cx},${bottom}`;
+}
 
-const background = () => `<rect width="${SIZE}" height="${SIZE}" fill="url(#ocean)"/>`;
+const stroke = (d, color, width, cap = 'square', join = 'miter') =>
+  `<path d="${d}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linecap="${cap}" stroke-linejoin="${join}" stroke-miterlimit="2"/>`;
 
-const bubbles = (dx, dy, s) => `
-  <g transform="translate(${dx} ${dy}) scale(${s})" fill="#fff">
-    <circle cx="0" cy="0" r="34" opacity="0.55"/>
-    <circle cx="-40" cy="-110" r="24" opacity="0.45"/>
-    <circle cx="10" cy="-200" r="16" opacity="0.35"/>
-  </g>`;
+/**
+ * Label layers in a square frame (x, y, s): yellow body, green band over the top 30 %
+ * (extended up to the canvas top), "EAN" in the band, a large Y below.
+ */
+function background(x, y, s) {
+  return `<rect width="${SIZE}" height="${SIZE}" fill="${YELLOW}"/>
+    <rect x="0" y="0" width="${SIZE}" height="${y + 0.3 * s}" fill="${GREEN}"/>`;
+}
 
-/** Places the 360 x 700 cylinder box with its height set to `height`, centred on (cx, cy). */
-function placed(height, cx, cy, opts) {
-  const s = height / 700;
-  return `<g transform="translate(${cx - 180 * s} ${cy - 350 * s}) scale(${s})">${cylinder(opts)}</g>`;
+function foreground(x, y, s, color = { ean: YELLOW, y: INK }) {
+  return (
+    stroke(eanPath(x + s / 2, y + 0.15 * s, 0.15 * s), color.ean, 0.03 * s) +
+    stroke(yPath(x, y, s), color.y, 0.13 * s, 'round', 'round')
+  );
+}
+
+/** Single-colour version for Android themed icons: band outline with EAN cut out, and the Y. */
+function monochrome(x, y, s) {
+  return `<mask id="band" maskUnits="userSpaceOnUse" x="0" y="0" width="${SIZE}" height="${SIZE}">
+      <rect width="${SIZE}" height="${SIZE}" fill="#fff"/>
+      ${stroke(eanPath(x + s / 2, y + 0.15 * s, 0.15 * s), '#000', 0.03 * s)}
+    </mask>
+    <rect x="${x + 0.08 * s}" y="${y + 0.04 * s}" width="${0.84 * s}" height="${0.24 * s}" rx="${0.05 * s}" fill="#fff" mask="url(#band)"/>
+    ${stroke(yPath(x, y, s), '#fff', 0.13 * s, 'round', 'round')}`;
 }
 
 const svg = (body) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE}" height="${SIZE}" viewBox="0 0 ${SIZE} ${SIZE}">${DEFS}${body}</svg>`;
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE}" height="${SIZE}" viewBox="0 0 ${SIZE} ${SIZE}">${body}</svg>`;
 
-// Full icon: opaque, fills the square.
-const fullIcon = svg(`${background()}${placed(780, 470, 530)}${bubbles(800, 560, 1.4)}`);
-// Adaptive foreground: transparent; the cylinder (about 600 px diagonal) stays within
-// the 66/108 safe zone, a circle of about 626 px.
-const adaptiveForeground = svg(`${placed(560, 512, 512)}`);
-const adaptiveBackground = svg(background());
-const monochrome = svg(`${placed(560, 512, 512, { mono: true })}`);
-// Splash image: transparent background.
-const splash = svg(`${placed(780, 470, 530)}${bubbles(800, 560, 1.4)}`);
+// Full icon: the whole square is the label.
+const fullIcon = svg(background(0, 0, SIZE) + foreground(0, 0, SIZE));
+// Adaptive icon: the same drawing laid out in the safe zone; the band of the background
+// layer reaches the top edge so it shows whatever mask the launcher applies.
+const adaptiveBackground = svg(background(SAFE_OFFSET, SAFE_OFFSET, SAFE));
+const adaptiveForeground = svg(foreground(SAFE_OFFSET, SAFE_OFFSET, SAFE));
+const themed = svg(monochrome(SAFE_OFFSET, SAFE_OFFSET, SAFE));
+// Splash image: transparent background, full drawing on a rounded label.
+const splash = svg(
+  `<clipPath id="card"><rect x="112" y="112" width="800" height="800" rx="120"/></clipPath>
+   <g clip-path="url(#card)">
+     <rect x="112" y="112" width="800" height="800" fill="${YELLOW}"/>
+     <rect x="112" y="112" width="800" height="${0.3 * 800}" fill="${GREEN}"/>
+   </g>
+   ${foreground(112, 112, 800)}`,
+);
 
 function write(svgText, file, size) {
   const png = new Resvg(svgText, { fitTo: { mode: 'width', value: size } }).render().asPng();
@@ -102,7 +106,7 @@ fs.writeFileSync(path.join(ROOT, 'assets', 'icon.svg'), fullIcon);
 write(fullIcon, 'assets/icon.png', 1024);
 write(adaptiveForeground, 'assets/android-icon-foreground.png', 1024);
 write(adaptiveBackground, 'assets/android-icon-background.png', 1024);
-write(monochrome, 'assets/android-icon-monochrome.png', 1024);
+write(themed, 'assets/android-icon-monochrome.png', 1024);
 write(splash, 'assets/splash-icon.png', 1024);
 write(fullIcon, 'assets/favicon.png', 48);
 write(fullIcon, 'public/icons/icon-512.png', 512);
