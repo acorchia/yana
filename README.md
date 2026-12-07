@@ -27,6 +27,21 @@ npx expo start --web  # browser preview
 ```
 
 Store builds: `npx eas-cli@latest build -p android|ios` (EAS, no Mac needed).
+
+## Web app (PWA)
+
+Published at <https://acorchia.github.io/yana/> (GitHub Pages, `gh-pages` branch).
+Once added to the home screen it works offline: Workbox generates `sw.js`, which precaches
+the whole export.
+
+```
+npm run build:web   # expo export -p web + workbox generateSW → dist/
+npm run deploy:web  # build:web + push dist/ to the gh-pages branch
+```
+
+`experiments.baseUrl` in `app.json` must match the repository name (`/yana`).
+`assets/share-qr.png` encodes the public address: regenerate it with
+`node scripts/make-qr.js` if the address changes.
 `ios.bundleIdentifier` and `android.package` in `app.json` are placeholders.
 
 ## Calculation

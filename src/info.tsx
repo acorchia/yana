@@ -1,10 +1,14 @@
-import { Linking, Pressable, StyleSheet, Text } from 'react-native';
+import { Image, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import app from '../app.json';
 import { Strings } from './i18n';
 import { Palette, useThemedStyles } from './theme';
 import { Card } from './ui';
 
 export const SOURCE_URL = 'https://github.com/acorchia/yana';
+/** Public address of the web app; assets/share-qr.png encodes it (scripts/make-qr.js). */
+export const APP_URL = 'https://acorchia.github.io/yana/';
+
+const shareQr = require('../assets/share-qr.png');
 
 // Must stay identical to the LICENSE file at the repository root.
 const LICENSE_TEXT = `MIT License
@@ -25,6 +29,26 @@ export function InfoScreen({ t }: { t: Strings }) {
         <Text style={styles.name}>Yana</Text>
         <Text style={styles.tagline}>{t.infoTagline}</Text>
         <Text style={styles.version}>{t.infoVersion(app.expo.version)}</Text>
+      </Card>
+      {Platform.OS === 'web' ? (
+        <Card title={t.infoInstallTitle}>
+          <Text style={styles.body}>{t.infoInstall}</Text>
+          <Text style={[styles.body, styles.spaced]}>{t.infoInstallIos}</Text>
+          <Text style={[styles.body, styles.spaced]}>{t.infoInstallAndroid}</Text>
+        </Card>
+      ) : null}
+      <Card title={t.infoShareTitle}>
+        <Text style={styles.body}>{t.infoShare}</Text>
+        <Pressable
+          onPress={() => Linking.openURL(APP_URL)}
+          accessibilityRole="link"
+          style={styles.linkTarget}
+        >
+          <Text style={styles.link}>{APP_URL.replace('https://', '')}</Text>
+        </Pressable>
+        <View style={styles.qrFrame}>
+          <Image source={shareQr} style={styles.qr} accessibilityLabel={APP_URL} />
+        </View>
       </Card>
       <Card title={t.infoDisclaimerTitle}>
         <Text style={styles.disclaimer}>{t.infoDisclaimer}</Text>
@@ -56,4 +80,14 @@ const makeStyles = (colors: Palette) =>
   linkTarget: { minHeight: 44, justifyContent: 'center' },
   link: { fontSize: 16, color: colors.accent, textDecorationLine: 'underline' },
   license: { fontSize: 12, color: colors.muted, lineHeight: 17 },
+  spaced: { marginTop: 8 },
+  // White frame so the code stays scannable in the dark theme.
+  qrFrame: {
+    alignSelf: 'center',
+    backgroundColor: '#FFFFFF',
+    padding: 8,
+    borderRadius: 8,
+    marginTop: 4,
+  },
+  qr: { width: 220, height: 220 },
 });
