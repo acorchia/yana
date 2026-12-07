@@ -1,19 +1,9 @@
 import { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-
-export const colors = {
-  background: '#F2F5F8',
-  card: '#FFFFFF',
-  text: '#13212E',
-  muted: '#5B6B7A',
-  accent: '#0B6E99',
-  accentText: '#FFFFFF',
-  border: '#D3DCE4',
-  warning: '#B3261E',
-  warningBg: '#FCEBEA',
-};
+import { Palette, useThemedStyles } from './theme';
 
 export function Card({ title, children }: { title?: string; children: ReactNode }) {
+  const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.card}>
       {title ? <Text style={styles.cardTitle}>{title}</Text> : null}
@@ -28,6 +18,7 @@ export function NumberField(props: {
   unit: string;
   onChange: (text: string) => void;
 }) {
+  const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.field}>
       <Text style={styles.label}>{props.label}</Text>
@@ -47,6 +38,7 @@ export function NumberField(props: {
 }
 
 export function Row({ children }: { children: ReactNode }) {
+  const styles = useThemedStyles(makeStyles);
   return <View style={styles.row}>{children}</View>;
 }
 
@@ -55,6 +47,7 @@ export function Segmented<T extends string | boolean>(props: {
   value: T;
   onChange: (value: T) => void;
 }) {
+  const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.segmented}>
       {props.options.map((o) => {
@@ -83,6 +76,7 @@ export function TabGrid<T extends string>(props: {
   value: T;
   onChange: (value: T) => void;
 }) {
+  const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.tabGrid}>
       {props.options.map((o) => {
@@ -106,6 +100,7 @@ export function TabGrid<T extends string>(props: {
 }
 
 export function Steps({ steps }: { steps: string[] }) {
+  const styles = useThemedStyles(makeStyles);
   return (
     <View>
       {steps.map((s, i) => (
@@ -119,6 +114,7 @@ export function Steps({ steps }: { steps: string[] }) {
 }
 
 export function Message({ text, warning }: { text: string; warning?: boolean }) {
+  const styles = useThemedStyles(makeStyles);
   return (
     <Text style={[styles.message, warning && styles.warning]} accessibilityLiveRegion="polite">
       {text}
@@ -126,7 +122,8 @@ export function Message({ text, warning }: { text: string; warning?: boolean }) 
   );
 }
 
-export const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) =>
+  StyleSheet.create({
   card: {
     backgroundColor: colors.card,
     borderRadius: 12,

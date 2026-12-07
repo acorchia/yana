@@ -22,14 +22,14 @@ import {
 import { Language, STRINGS, Strings } from './src/i18n';
 import { InfoScreen } from './src/info';
 import { NitroxLabel, formatPercent } from './src/label';
-import { Card, Message, NumberField, Row, Segmented, Steps, TabGrid, colors } from './src/ui';
+import { Palette, ThemeMode, ThemeProvider, useTheme, useThemedStyles } from './src/theme';
+import { Card, Message, NumberField, Row, Segmented, Steps, TabGrid } from './src/ui';
 
 type Tab = 'partialPressure' | 'stick' | 'topOff' | 'equalize' | 'settings' | 'info';
 
 export default function App() {
   const [state, setState] = useState<AppState>(DEFAULT_STATE);
   const [loaded, setLoaded] = useState(false);
-  const [tab, setTab] = useState<Tab>('partialPressure');
 
   useEffect(() => {
     loadState().then((s) => {
@@ -42,12 +42,23 @@ export default function App() {
     if (loaded) saveState(state);
   }, [state, loaded]);
 
+  return (
+    <ThemeProvider mode={state.settings.theme}>
+      <Main state={state} setState={setState} />
+    </ThemeProvider>
+  );
+}
+
+function Main({ state, setState }: { state: AppState; setState: (s: AppState) => void }) {
+  const [tab, setTab] = useState<Tab>('partialPressure');
+  const { dark } = useTheme();
+  const appStyles = useThemedStyles(makeAppStyles);
   const t = STRINGS[state.settings.language];
 
   return (
     <SafeAreaProvider>
       <SafeAreaView style={appStyles.root} edges={['top', 'left', 'right']}>
-        <StatusBar style="dark" />
+        <StatusBar style={dark ? 'light' : 'dark'} />
         <Text style={appStyles.title}>{t.appTitle}</Text>
         <View style={appStyles.tabs}>
           <TabGrid<Tab>
@@ -133,6 +144,7 @@ function LabelCard(props: {
   settings: SettingsForm;
   labels: { fO2: number; caption?: string }[];
 }) {
+  const appStyles = useThemedStyles(makeAppStyles);
   const maxPpO2 = parseNumber(props.settings.maxPpO2);
   if (!Number.isFinite(maxPpO2) || maxPpO2 <= 0) return null;
   return (
@@ -161,6 +173,7 @@ function MixScreen(props: {
   settings: SettingsForm;
   onChange: (form: MixForm) => void;
 }) {
+  const appStyles = useThemedStyles(makeAppStyles);
   const { t, form, mode } = props;
   const lang = props.settings.language;
   const set = (key: keyof MixForm) => (text: string) => props.onChange({ ...form, [key]: text });
@@ -246,6 +259,7 @@ function TopOffScreen(props: {
   settings: SettingsForm;
   onChange: (form: TopOffForm) => void;
 }) {
+  const appStyles = useThemedStyles(makeAppStyles);
   const { t, form } = props;
   const lang = props.settings.language;
   const set = (key: keyof TopOffForm) => (text: string) => props.onChange({ ...form, [key]: text });
@@ -305,6 +319,7 @@ function EqualizeScreen(props: {
   settings: SettingsForm;
   onChange: (form: EqualizeForm) => void;
 }) {
+  const appStyles = useThemedStyles(makeAppStyles);
   const { t, form } = props;
   const lang = props.settings.language;
   const set = (key: keyof EqualizeForm) => (text: string) =>
@@ -384,6 +399,7 @@ function SettingsScreen(props: {
   form: SettingsForm;
   onChange: (form: SettingsForm) => void;
 }) {
+  const appStyles = useThemedStyles(makeAppStyles);
   const { t, form } = props;
   const set = (key: keyof SettingsForm) => (value: string) =>
     props.onChange({ ...form, [key]: value });
@@ -446,6 +462,17 @@ function SettingsScreen(props: {
           onChange={set('atmosphericPressure')}
         />
       </Card>
+      <Card title={t.settingTheme}>
+        <Segmented<ThemeMode>
+          value={form.theme}
+          onChange={(theme) => props.onChange({ ...form, theme })}
+          options={[
+            { value: 'system', label: t.themeSystem },
+            { value: 'light', label: t.themeLight },
+            { value: 'dark', label: t.themeDark },
+          ]}
+        />
+      </Card>
       <Card title={t.settingLanguage}>
         <Segmented<Language>
           value={form.language}
@@ -458,7 +485,9 @@ function SettingsScreen(props: {
       </Card>
       <Pressable
         style={appStyles.resetButton}
-        onPress={() => props.onChange({ ...DEFAULT_SETTINGS_FORM, language: form.language })}
+        onPress={() =>
+          props.onChange({ ...DEFAULT_SETTINGS_FORM, language: form.language, theme: form.theme })
+        }
         accessibilityRole="button"
       >
         <Text style={appStyles.resetText}>{t.resetDefaults}</Text>
@@ -467,7 +496,8 @@ function SettingsScreen(props: {
   );
 }
 
-const appStyles = StyleSheet.create({
+const makeAppStyles = (colors: Palette) =>
+  StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.background },
   flex: { flex: 1 },
   title: {

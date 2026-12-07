@@ -1,7 +1,8 @@
 import { Linking, Pressable, StyleSheet, Text } from 'react-native';
 import app from '../app.json';
 import { Strings } from './i18n';
-import { Card, colors } from './ui';
+import { Palette, useThemedStyles } from './theme';
+import { Card } from './ui';
 
 export const SOURCE_URL = 'https://github.com/acorchia/yana';
 
@@ -17,6 +18,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.`;
 
 export function InfoScreen({ t }: { t: Strings }) {
+  const styles = useThemedStyles(makeStyles);
   return (
     <>
       <Card>
@@ -44,7 +46,8 @@ export function InfoScreen({ t }: { t: Strings }) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) =>
+  StyleSheet.create({
   name: { fontSize: 32, fontWeight: '800', color: colors.text, textAlign: 'center' },
   tagline: { fontSize: 16, color: colors.muted, textAlign: 'center', marginTop: 2 },
   version: { fontSize: 14, color: colors.muted, textAlign: 'center', marginTop: 8 },

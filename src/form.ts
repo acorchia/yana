@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CylinderState, DEFAULT_SETTINGS, Settings } from './blending';
 import { GasModel } from './gas';
 import { Language } from './i18n';
+import type { ThemeMode } from './theme';
 
 /** Values exactly as typed by the user; numbers are parsed on use. */
 export interface MixForm {
@@ -21,6 +22,7 @@ export interface SettingsForm {
   atmosphericPressure: string;
   maxPpO2: string;
   language: Language;
+  theme: ThemeMode;
 }
 
 export interface TopOffForm {
@@ -68,6 +70,7 @@ export const DEFAULT_SETTINGS_FORM: SettingsForm = {
   atmosphericPressure: String(DEFAULT_SETTINGS.atmosphericPressure),
   maxPpO2: String(DEFAULT_SETTINGS.maxPpO2),
   language: 'fr',
+  theme: 'system',
 };
 
 export const DEFAULT_TOP_OFF: TopOffForm = {
