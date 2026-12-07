@@ -1,8 +1,10 @@
+import { useState } from 'react';
 import { Image, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import app from '../app.json';
 import { Strings } from './i18n';
 import { Palette, useThemedStyles } from './theme';
 import { Card } from './ui';
+import { UpdateResult, checkForUpdate } from './update';
 
 export const SOURCE_URL = 'https://github.com/acorchia/yana';
 /** Public address of the web app; assets/share-qr.png encodes it (scripts/make-qr.js). */
@@ -21,6 +23,44 @@ The above copyright notice and this permission notice shall be included in all c
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.`;
 
+type UpdateStatus = 'idle' | 'checking' | UpdateResult;
+
+function UpdateButton({ t }: { t: Strings }) {
+  const styles = useThemedStyles(makeStyles);
+  const [status, setStatus] = useState<UpdateStatus>('idle');
+  const busy = status === 'checking' || status === 'reloading';
+  const messages: Record<UpdateStatus, string | null> = {
+    idle: null,
+    checking: t.updateChecking,
+    reloading: t.updateReloading,
+    upToDate: t.updateUpToDate,
+    offline: t.updateOffline,
+    unavailable: t.updateUnavailable,
+  };
+  const run = async () => {
+    setStatus('checking');
+    setStatus(await checkForUpdate());
+  };
+  return (
+    <>
+      <Pressable
+        onPress={run}
+        disabled={busy}
+        accessibilityRole="button"
+        accessibilityState={{ disabled: busy }}
+        style={[styles.button, busy && styles.buttonBusy]}
+      >
+        <Text style={styles.buttonText}>{t.updateButton}</Text>
+      </Pressable>
+      {messages[status] ? (
+        <Text style={styles.status} accessibilityLiveRegion="polite">
+          {messages[status]}
+        </Text>
+      ) : null}
+    </>
+  );
+}
+
 export function InfoScreen({ t }: { t: Strings }) {
   const styles = useThemedStyles(makeStyles);
   return (
@@ -29,6 +69,7 @@ export function InfoScreen({ t }: { t: Strings }) {
         <Text style={styles.name}>Yana</Text>
         <Text style={styles.tagline}>{t.infoTagline}</Text>
         <Text style={styles.version}>{t.infoVersion(app.expo.version)}</Text>
+        {Platform.OS === 'web' ? <UpdateButton t={t} /> : null}
       </Card>
       {Platform.OS === 'web' ? (
         <Card title={t.infoInstallTitle}>
@@ -81,6 +122,19 @@ const makeStyles = (colors: Palette) =>
   link: { fontSize: 16, color: colors.accent, textDecorationLine: 'underline' },
   license: { fontSize: 12, color: colors.muted, lineHeight: 17 },
   spaced: { marginTop: 8 },
+  button: {
+    alignSelf: 'center',
+    marginTop: 14,
+    backgroundColor: colors.accent,
+    borderRadius: 8,
+    paddingVertical: 12,
+    paddingHorizontal: 20,
+    minHeight: 44,
+    justifyContent: 'center',
+  },
+  buttonBusy: { opacity: 0.6 },
+  buttonText: { color: colors.accentText, fontSize: 16, fontWeight: '600' },
+  status: { fontSize: 14, color: colors.muted, textAlign: 'center', marginTop: 8 },
   // White frame so the code stays scannable in the dark theme.
   qrFrame: {
     alignSelf: 'center',
