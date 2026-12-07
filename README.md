@@ -65,3 +65,7 @@ Gas models (`src/gas.ts`):
 | Gas model | ideal |
 | Temperature (van der Waals only) | 20 °C |
 | Pressures are gauge readings | yes, absolute = gauge + 1.01325 bar |
+
+## License
+
+MIT, see [LICENSE](LICENSE). No warranty: the calculations may be wrong, always analyse the mix.

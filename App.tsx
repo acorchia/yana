@@ -20,10 +20,11 @@ import {
   toSettings,
 } from './src/form';
 import { Language, STRINGS, Strings } from './src/i18n';
+import { InfoScreen } from './src/info';
 import { NitroxLabel, formatPercent } from './src/label';
 import { Card, Message, NumberField, Row, Segmented, Steps, TabGrid, colors } from './src/ui';
 
-type Tab = 'partialPressure' | 'stick' | 'topOff' | 'equalize' | 'settings';
+type Tab = 'partialPressure' | 'stick' | 'topOff' | 'equalize' | 'settings' | 'info';
 
 export default function App() {
   const [state, setState] = useState<AppState>(DEFAULT_STATE);
@@ -58,6 +59,7 @@ export default function App() {
               { value: 'topOff', label: t.tabTopOff },
               { value: 'equalize', label: t.tabEqualize },
               { value: 'settings', label: t.tabSettings },
+              { value: 'info', label: t.tabInfo },
             ]}
           />
         </View>
@@ -66,7 +68,9 @@ export default function App() {
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
           <ScrollView contentContainerStyle={appStyles.content} keyboardShouldPersistTaps="handled">
-            {tab === 'settings' ? (
+            {tab === 'info' ? (
+              <InfoScreen t={t} />
+            ) : tab === 'settings' ? (
               <SettingsScreen
                 t={t}
                 form={state.settings}
