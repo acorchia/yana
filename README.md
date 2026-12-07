@@ -1,0 +1,59 @@
+# Yana
+
+Yet Another Nitrox Application.
+
+Expo / React Native app (Android and iOS) for nitrox blending.
+
+- **Partial pressure**: cylinder now (O2 %, pressure) and wanted mix (O2 %, pressure)
+  give the steps: bleed down to X bar if needed, add O2 up to Y bar, top off with air.
+- **Stick** (continuous blending): same inputs give the O2 % the stick must deliver and,
+  if needed, the pressure to bleed the cylinder down to first.
+
+## Running
+
+Expo SDK 58 requires Node.js >= 22.13.
+
+```
+npm install
+npx expo start        # scan the QR code with Expo Go (Android / iOS)
+npx expo start --web  # browser preview
+```
+
+Store builds: `npx eas-cli@latest build -p android|ios` (EAS, no Mac needed).
+`ios.bundleIdentifier` and `android.package` in `app.json` are placeholders.
+
+## Calculation
+
+`src/blending.ts` works in moles per litre of cylinder, so both gas models share one
+mass balance. With `n0` kept in the cylinder, `a` of the rich gas (`xr`) and `t` of the
+lean gas (`xl`) added:
+
+```
+n0 + a + t          = nf
+n0*x0 + a*xr + t*xl = nf*xf
+```
+
+Bleeding lowers `n0` without changing `x0`; the plan keeps the largest `n0` for which
+`a >= 0` and `t >= 0` (smallest bleed). Partial pressure: `xr` = fill O2, `xl` = air.
+Stick: `xr` = stick maximum, `xl` = air, and the stick setting is
+`(nf*xf - n0*x0) / (nf - n0)`.
+
+Gas models (`src/gas.ts`):
+
+- Ideal gas: amount proportional to absolute pressure.
+- Van der Waals, O2/N2 only (argon counted as N2). Constants:
+  <https://en.wikipedia.org/wiki/Van_der_Waals_constants_(data_page)>; mixing rules
+  (Redlich & Kwong 1949): <https://en.wikipedia.org/wiki/Van_der_Waals_equation>;
+  R: <https://en.wikipedia.org/wiki/Gas_constant>. Not checked against measured
+  compressibility data.
+
+## Defaults (editable in Settings)
+
+| Setting | Default |
+|---|---|
+| O2 in air | 20.9 % |
+| Fill gas O2 (partial pressure) | 100 % |
+| Stick maximum O2 | 40 % |
+| Gas model | ideal |
+| Temperature (van der Waals only) | 20 °C |
+| Pressures are gauge readings | yes, absolute = gauge + 1.01325 bar |

@@ -1,0 +1,113 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { CylinderState, DEFAULT_SETTINGS, Settings } from './blending';
+import { GasModel } from './gas';
+import { Language } from './i18n';
+
+/** Values exactly as typed by the user; numbers are parsed on use. */
+export interface MixForm {
+  startO2: string;
+  startPressure: string;
+  targetO2: string;
+  targetPressure: string;
+}
+
+export interface SettingsForm {
+  airO2: string;
+  fillO2: string;
+  stickMaxO2: string;
+  gasModel: GasModel;
+  temperatureC: string;
+  gaugePressures: boolean;
+  atmosphericPressure: string;
+  language: Language;
+}
+
+export interface AppState {
+  partialPressure: MixForm;
+  stick: MixForm;
+  settings: SettingsForm;
+}
+
+function percent(f: number): string {
+  return String(Math.round(f * 1000) / 10);
+}
+
+export const DEFAULT_MIX: MixForm = {
+  startO2: '20.9',
+  startPressure: '0',
+  targetO2: '32',
+  targetPressure: '200',
+};
+
+export const DEFAULT_SETTINGS_FORM: SettingsForm = {
+  airO2: percent(DEFAULT_SETTINGS.airO2),
+  fillO2: percent(DEFAULT_SETTINGS.fillO2),
+  stickMaxO2: percent(DEFAULT_SETTINGS.stickMaxO2),
+  gasModel: DEFAULT_SETTINGS.gasModel,
+  temperatureC: String(DEFAULT_SETTINGS.temperatureC),
+  gaugePressures: DEFAULT_SETTINGS.gaugePressures,
+  atmosphericPressure: String(DEFAULT_SETTINGS.atmosphericPressure),
+  language: 'fr',
+};
+
+export const DEFAULT_STATE: AppState = {
+  partialPressure: DEFAULT_MIX,
+  stick: DEFAULT_MIX,
+  settings: DEFAULT_SETTINGS_FORM,
+};
+
+/** Accepts both "32.5" and "32,5". Returns NaN for anything else. */
+export function parseNumber(text: string): number {
+  const t = text.trim().replace(',', '.');
+  if (!/^-?\d*\.?\d+$|^-?\d+\.$/.test(t)) return NaN;
+  return Number(t);
+}
+
+export function formatNumber(n: number, digits: number, language: Language): string {
+  const s = n.toFixed(digits);
+  return language === 'fr' ? s.replace('.', ',') : s;
+}
+
+export function toCylinders(form: MixForm): { start: CylinderState; target: CylinderState } {
+  return {
+    start: { fO2: parseNumber(form.startO2) / 100, pressure: parseNumber(form.startPressure) },
+    target: { fO2: parseNumber(form.targetO2) / 100, pressure: parseNumber(form.targetPressure) },
+  };
+}
+
+export function toSettings(form: SettingsForm): Settings {
+  return {
+    airO2: parseNumber(form.airO2) / 100,
+    fillO2: parseNumber(form.fillO2) / 100,
+    stickMaxO2: parseNumber(form.stickMaxO2) / 100,
+    gasModel: form.gasModel,
+    temperatureC: parseNumber(form.temperatureC),
+    gaugePressures: form.gaugePressures,
+    atmosphericPressure: parseNumber(form.atmosphericPressure),
+  };
+}
+
+const STORAGE_KEY = 'yana/state/v1';
+
+export async function loadState(): Promise<AppState> {
+  try {
+    const raw = await AsyncStorage.getItem(STORAGE_KEY);
+    if (!raw) return DEFAULT_STATE;
+    const saved = JSON.parse(raw) as Partial<AppState>;
+    return {
+      partialPressure: { ...DEFAULT_MIX, ...saved.partialPressure },
+      stick: { ...DEFAULT_MIX, ...saved.stick },
+      settings: { ...DEFAULT_SETTINGS_FORM, ...saved.settings },
+    };
+  } catch {
+    return DEFAULT_STATE;
+  }
+}
+
+export async function saveState(state: AppState): Promise<void> {
+  try {
+    await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // Persistence is a convenience; the calculator works without it.
+  }
+}
