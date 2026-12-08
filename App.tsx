@@ -17,6 +17,7 @@ import {
   parseNumber,
   saveState,
   toCylinders,
+  toO2Bank,
   toSettings,
 } from './src/form';
 import { Language, STRINGS, Strings } from './src/i18n';
@@ -182,6 +183,7 @@ function MixScreen(props: {
     () => describePlan(mode, form, props.settings, t, lang),
     [mode, form, props.settings, t, lang],
   );
+  const withBank = mode === 'partialPressure' && props.settings.o2Bank;
 
   return (
     <>
@@ -193,7 +195,31 @@ function MixScreen(props: {
           onO2={set('startO2')}
           onPressure={set('startPressure')}
         />
+        {withBank ? (
+          <Row>
+            <NumberField
+              label={t.cylinderVolume}
+              unit="L"
+              value={form.cylinderVolume}
+              onChange={set('cylinderVolume')}
+            />
+            <View style={appStyles.flex} />
+          </Row>
+        ) : null}
       </Card>
+      {withBank ? (
+        <Card title={t.o2BankTitle(props.settings.o2BankVolume)}>
+          <Row>
+            <NumberField
+              label={t.pressure}
+              unit="bar"
+              value={form.bankPressure}
+              onChange={set('bankPressure')}
+            />
+            <View style={appStyles.flex} />
+          </Row>
+        </Card>
+      ) : null}
       <Card title={t.target}>
         <GasFields
           t={t}
@@ -211,6 +237,7 @@ function MixScreen(props: {
         ) : (
           <Steps steps={outcome.steps} />
         )}
+        {outcome.bankAfter ? <Text style={appStyles.big}>{outcome.bankAfter}</Text> : null}
         <Text style={appStyles.note}>{t.analyse}</Text>
       </Card>
       {outcome.error ? null : (
@@ -226,7 +253,7 @@ function describePlan(
   settingsForm: SettingsForm,
   t: Strings,
   lang: Language,
-): { steps: string[]; error?: string } {
+): { steps: string[]; error?: string; bankAfter?: string } {
   const { start, target } = toCylinders(form);
   const settings = toSettings(settingsForm);
   const bar = (p: number) => formatNumber(p, 1, lang);
@@ -234,13 +261,17 @@ function describePlan(
   const steps: string[] = [];
 
   if (mode === 'partialPressure') {
-    const plan = planPartialPressure(start, target, settings);
-    if (!plan.ok) return { steps, error: t.errors[plan.error] };
+    const plan = planPartialPressure(start, target, settings, toO2Bank(form, settingsForm));
+    if (!plan.ok) {
+      const needed = plan.bankNeeded !== undefined ? ' ' + t.bankNeeded(bar(plan.bankNeeded)) : '';
+      return { steps, error: t.errors[plan.error] + needed };
+    }
     if (plan.bleedTo !== null) steps.push(t.stepBleed(bar(plan.bleedTo)));
     if (plan.o2Added >= minDelta) steps.push(t.stepAddO2(bar(plan.afterO2), bar(plan.o2Added)));
     if (plan.topOffAdded >= minDelta)
       steps.push(t.stepTopOff(bar(plan.final), bar(plan.topOffAdded)));
-    return { steps };
+    const bankAfter = plan.bankAfter !== null ? t.bankAfter(bar(plan.bankAfter)) : undefined;
+    return { steps, bankAfter };
   }
 
   const plan = planStick(start, target, settings);
@@ -426,6 +457,28 @@ function SettingsScreen(props: {
           value={form.maxPpO2}
           onChange={set('maxPpO2')}
         />
+      </Card>
+      <Card title={t.settingO2Bank}>
+        <Segmented
+          value={form.o2Bank}
+          onChange={(o2Bank) => props.onChange({ ...form, o2Bank })}
+          options={[
+            { value: true, label: t.yes },
+            { value: false, label: t.no },
+          ]}
+        />
+        {form.o2Bank ? (
+          <>
+            <View style={appStyles.spacer} />
+            <NumberField
+              label={t.settingO2BankVolume}
+              unit="L"
+              value={form.o2BankVolume}
+              onChange={set('o2BankVolume')}
+            />
+          </>
+        ) : null}
+        <Text style={appStyles.note}>{t.o2BankNote}</Text>
       </Card>
       <Card title={t.settingModel}>
         <Segmented

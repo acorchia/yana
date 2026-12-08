@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { CylinderState, DEFAULT_SETTINGS, Settings } from './blending';
+import { CylinderState, DEFAULT_SETTINGS, O2Bank, Settings } from './blending';
 import { GasModel } from './gas';
 import { Language } from './i18n';
 import type { ThemeMode } from './theme';
@@ -10,6 +10,9 @@ export interface MixForm {
   startPressure: string;
   targetO2: string;
   targetPressure: string;
+  /** Partial pressure with an O2 bank only. */
+  cylinderVolume: string;
+  bankPressure: string;
 }
 
 export interface SettingsForm {
@@ -21,6 +24,9 @@ export interface SettingsForm {
   gaugePressures: boolean;
   atmosphericPressure: string;
   maxPpO2: string;
+  /** Partial pressure: take the fill O2 from a bank by equalization. */
+  o2Bank: boolean;
+  o2BankVolume: string;
   language: Language;
   theme: ThemeMode;
 }
@@ -58,6 +64,8 @@ export const DEFAULT_MIX: MixForm = {
   startPressure: '0',
   targetO2: '32',
   targetPressure: '200',
+  cylinderVolume: '12',
+  bankPressure: '200',
 };
 
 export const DEFAULT_SETTINGS_FORM: SettingsForm = {
@@ -69,6 +77,8 @@ export const DEFAULT_SETTINGS_FORM: SettingsForm = {
   gaugePressures: DEFAULT_SETTINGS.gaugePressures,
   atmosphericPressure: String(DEFAULT_SETTINGS.atmosphericPressure),
   maxPpO2: String(DEFAULT_SETTINGS.maxPpO2),
+  o2Bank: false,
+  o2BankVolume: '50',
   language: 'fr',
   theme: 'system',
 };
@@ -113,6 +123,16 @@ export function toCylinders(form: MixForm): { start: CylinderState; target: Cyli
   return {
     start: { fO2: parseNumber(form.startO2) / 100, pressure: parseNumber(form.startPressure) },
     target: { fO2: parseNumber(form.targetO2) / 100, pressure: parseNumber(form.targetPressure) },
+  };
+}
+
+/** The O2 bank to use for partial pressure, or undefined when the setting is off. */
+export function toO2Bank(form: MixForm, settings: SettingsForm): O2Bank | undefined {
+  if (!settings.o2Bank) return undefined;
+  return {
+    pressure: parseNumber(form.bankPressure),
+    volume: parseNumber(settings.o2BankVolume),
+    cylinderVolume: parseNumber(form.cylinderVolume),
   };
 }
 

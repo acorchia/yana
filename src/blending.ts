@@ -12,12 +12,22 @@
 //   a = (nf*(xf - xl) - n0*(x0 - xl)) / (xr - xl)
 //   t = (nf*(xr - xf) - n0*(xr - x0)) / (xr - xl)
 // Both must be >= 0. Bleeding only lowers n0 (the mix x0 is unchanged), so the
-// smallest bleed is the largest n0 in [0, n0start] satisfying both bounds.
+// smallest bleed is the largest n0 in [nAmbient, n0start] satisfying both bounds,
+// where nAmbient is the cylinder vented to the atmosphere: bleeding cannot go
+// below atmospheric pressure.
 //
 // Partial pressure: rich gas = fill O2, lean gas = top-off gas (air).
 // Stick: the compressor delivers one mix s in [air, stick max]; the extreme
 // values of s play the roles of the lean and rich gases, and s itself is
 // (nf*xf - n0*x0) / (nf - n0).
+//
+// O2 bank (optional, partial pressure only): the fill O2 flows from a bank of
+// volume Vb into the cylinder of volume Vc by equalization, so the transfer can
+// only go on while the bank pressure stays at or above the cylinder pressure.
+// With nb the bank amount per litre of bank, the condition at the end of the
+// transfer is
+//   P(bank: nb - a*Vc/Vb, xr) >= P(cylinder: n0 + a, mix after O2)
+// The plan keeps the largest n0 that also meets this condition.
 
 import { GasModel, densityFromPressure, pressureFromDensity } from './gas';
 
@@ -63,7 +73,18 @@ export type BlendError =
   | 'targetBelowLeanGas'
   | 'targetAboveRichGas'
   | 'impossible'
-  | 'finalBelowStart';
+  | 'finalBelowStart'
+  | 'bankTooLow';
+
+/** O2 bank (e.g. a B50) feeding the fill O2 by equalization. */
+export interface O2Bank {
+  /** Bank pressure, gauge or absolute according to Settings.gaugePressures. */
+  pressure: number;
+  /** Bank water volume in litres. */
+  volume: number;
+  /** Water volume of the cylinder being filled, in litres. */
+  cylinderVolume: number;
+}
 
 export interface PartialPressurePlan {
   ok: true;
@@ -75,6 +96,8 @@ export interface PartialPressurePlan {
   final: number;
   o2Added: number;
   topOffAdded: number;
+  /** Bank pressure after the O2 transfer, or null when no bank was given. */
+  bankAfter: number | null;
 }
 
 export interface StickPlan {
@@ -86,7 +109,12 @@ export interface StickPlan {
   added: number;
 }
 
-export type Failure = { ok: false; error: BlendError };
+export type Failure = {
+  ok: false;
+  error: BlendError;
+  /** With 'bankTooLow': lowest bank pressure that would allow the mix. */
+  bankNeeded?: number;
+};
 
 const EPS = 1e-9;
 
@@ -131,9 +159,25 @@ function validSettings(s: Settings): boolean {
   );
 }
 
+function validBank(bank: O2Bank, s: Settings): boolean {
+  return (
+    [bank.pressure, bank.volume, bank.cylinderVolume].every(Number.isFinite) &&
+    bank.volume > 0 &&
+    bank.cylinderVolume > 0 &&
+    toAbsolute(bank.pressure, s) >= 0
+  );
+}
+
+/** Amount left in a cylinder of mix fO2 vented to the atmosphere. */
+function ambientAmount(fO2: number, s: Settings): number {
+  return densityFromPressure(s.atmosphericPressure, fO2, s.gasModel, s.temperatureC);
+}
+
 /**
- * Largest amount n0 in [0, n0start] that can be kept so that the target is
- * reached with non-negative additions of the lean (xl) and rich (xr) gases.
+ * Largest amount n0 that can be kept so that the target is reached with
+ * non-negative additions of the lean (xl) and rich (xr) gases, and the smallest
+ * such amount (lo). n0 cannot exceed n0start, nor go below the cylinder vented
+ * to the atmosphere (or n0start if it is already lower).
  */
 function maxKept(
   n0start: number,
@@ -142,10 +186,11 @@ function maxKept(
   xf: number,
   xl: number,
   xr: number,
-): { n0: number } | Failure {
+  s: Settings,
+): { n0: number; lo: number } | Failure {
   if (xf < xl - EPS) return { ok: false, error: 'targetBelowLeanGas' };
   if (xf > xr + EPS) return { ok: false, error: 'targetAboveRichGas' };
-  let lo = 0;
+  let lo = Math.min(ambientAmount(x0, s), n0start);
   let hi = n0start;
   // Each bound has the form c*n0 <= d.
   const bounds: [number, number][] = [
@@ -162,7 +207,8 @@ function maxKept(
     }
   }
   if (lo > hi + EPS * Math.max(1, nf)) return { ok: false, error: 'impossible' };
-  return { n0: Math.max(lo, Math.min(hi, n0start)) };
+  const n0 = Math.max(lo, Math.min(hi, n0start));
+  return { n0, lo: Math.min(lo, n0) };
 }
 
 function bleedPressure(n0start: number, n0: number, x0: number, s: Settings): number | null {
@@ -174,9 +220,11 @@ export function planPartialPressure(
   start: CylinderState,
   target: CylinderState,
   s: Settings,
+  bank?: O2Bank,
 ): PartialPressurePlan | Failure {
   if (!validSettings(s)) return { ok: false, error: 'invalidSettings' };
   if (!validState(start, s) || !validState(target, s)) return { ok: false, error: 'invalidInput' };
+  if (bank && !validBank(bank, s)) return { ok: false, error: 'invalidInput' };
 
   const x0 = start.fO2;
   const xf = target.fO2;
@@ -184,17 +232,56 @@ export function planPartialPressure(
   const xr = s.fillO2;
   const n0start = amount(x0, start.pressure, s);
   const nf = amount(xf, target.pressure, s);
+  const tiny = EPS * Math.max(1, nf);
+  /** Fill O2 to add when n0 is kept. */
+  const o2For = (n0: number) => Math.max(0, (nf * (xf - xl) - n0 * (x0 - xl)) / (xr - xl));
 
-  const kept = maxKept(n0start, x0, nf, xf, xl, xr);
+  const kept = maxKept(n0start, x0, nf, xf, xl, xr, s);
   if (!('n0' in kept)) return kept;
-  const n0 = kept.n0;
+  let n0 = kept.n0;
 
-  const a = Math.max(0, (nf * (xf - xl) - n0 * (x0 - xl)) / (xr - xl));
+  let bankAfter: number | null = null;
+  if (bank) {
+    const nb = amount(xr, bank.pressure, s);
+    const ratio = bank.cylinderVolume / bank.volume;
+    const cylinderAfterO2 = (k: number, a: number) => pressureOf(k + a, (k * x0 + a * xr) / (k + a), s);
+    // Bank pressure minus cylinder pressure at the end of the transfer.
+    const margin = (k: number) => {
+      const a = o2For(k);
+      if (a <= tiny) return Infinity;
+      return pressureOf(nb - a * ratio, xr, s) - cylinderAfterO2(k, a);
+    };
+    // Bank pressure that would leave exactly the cylinder pressure at the end.
+    const needed = (k: number) => {
+      const a = o2For(k);
+      return pressureOf(amount(xr, cylinderAfterO2(k, a), s) + a * ratio, xr, s);
+    };
+    if (margin(n0) < 0) {
+      // For an ideal gas the margin is linear in n0, so checking both ends of
+      // [lo, n0] is exact; for van der Waals it is assumed monotonic there.
+      if (margin(kept.lo) < 0)
+        return {
+          ok: false,
+          error: 'bankTooLow',
+          bankNeeded: Math.min(needed(kept.lo), needed(n0)),
+        };
+      let ok = kept.lo;
+      let bad = n0;
+      for (let i = 0; i < 200; i++) {
+        const mid = (ok + bad) / 2;
+        if (margin(mid) >= 0) ok = mid;
+        else bad = mid;
+      }
+      n0 = ok;
+    }
+    bankAfter = pressureOf(nb - o2For(n0) * ratio, xr, s);
+  }
+
+  const a = o2For(n0);
   const bleedTo = bleedPressure(n0start, n0, x0, s);
   const startP = bleedTo ?? start.pressure;
   const nAfterO2 = n0 + a;
-  const afterO2 =
-    a > EPS * Math.max(1, nf) ? pressureOf(nAfterO2, (n0 * x0 + a * xr) / nAfterO2, s) : startP;
+  const afterO2 = a > tiny ? pressureOf(nAfterO2, (n0 * x0 + a * xr) / nAfterO2, s) : startP;
 
   return {
     ok: true,
@@ -203,6 +290,7 @@ export function planPartialPressure(
     final: target.pressure,
     o2Added: afterO2 - startP,
     topOffAdded: target.pressure - afterO2,
+    bankAfter,
   };
 }
 
@@ -219,7 +307,7 @@ export function planStick(
   const n0start = amount(x0, start.pressure, s);
   const nf = amount(xf, target.pressure, s);
 
-  const kept = maxKept(n0start, x0, nf, xf, s.airO2, s.stickMaxO2);
+  const kept = maxKept(n0start, x0, nf, xf, s.airO2, s.stickMaxO2, s);
   if (!('n0' in kept)) return kept;
   const n0 = kept.n0;
 
