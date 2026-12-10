@@ -1,14 +1,23 @@
-import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  Image,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { planEqualize, planPartialPressure, planStick, planTopOff } from './src/blending';
+import { modMetres, planEqualize, planPartialPressure, planStick, planTopOff } from './src/blending';
 import {
   AppState,
   DEFAULT_SETTINGS_FORM,
   DEFAULT_STATE,
   EqualizeForm,
   MixForm,
+  ModForm,
   SettingsForm,
   TopOffForm,
   formatNumber,
@@ -22,11 +31,15 @@ import {
 } from './src/form';
 import { Language, STRINGS, Strings } from './src/i18n';
 import { InfoScreen } from './src/info';
-import { NitroxLabel, formatPercent } from './src/label';
-import { Palette, ThemeMode, ThemeProvider, useTheme, useThemedStyles } from './src/theme';
+import { NitroxLabel, formatPercent, labelFields } from './src/label';
+import { canPrint, printLabel } from './src/print';
+import { UpdateNotice } from './src/updateNotice';
+import { Palette, ThemeMode, ThemeProvider, useThemedStyles } from './src/theme';
 import { Card, Message, NumberField, Row, Segmented, Steps, TabGrid } from './src/ui';
 
-type Tab = 'partialPressure' | 'stick' | 'topOff' | 'equalize' | 'settings' | 'info';
+const logo = require('./assets/logo.png');
+
+type Tab = 'mod' | 'partialPressure' | 'stick' | 'topOff' | 'equalize' | 'settings' | 'info';
 
 export default function App() {
   const [state, setState] = useState<AppState>(DEFAULT_STATE);
@@ -52,36 +65,50 @@ export default function App() {
 
 function Main({ state, setState }: { state: AppState; setState: (s: AppState) => void }) {
   const [tab, setTab] = useState<Tab>('partialPressure');
-  const { dark } = useTheme();
   const appStyles = useThemedStyles(makeAppStyles);
   const t = STRINGS[state.settings.language];
 
   return (
     <SafeAreaProvider>
       <SafeAreaView style={appStyles.root} edges={['top', 'left', 'right']}>
-        <StatusBar style={dark ? 'light' : 'dark'} />
-        <Text style={appStyles.title}>{t.appTitle}</Text>
+        <View style={appStyles.header}>
+          <Image source={logo} style={appStyles.logo} accessibilityIgnoresInvertColors />
+          <Text style={appStyles.title}>{t.appTitle}</Text>
+        </View>
         <View style={appStyles.tabs}>
           <TabGrid<Tab>
             value={tab}
             onChange={setTab}
-            options={[
-              { value: 'partialPressure', label: t.tabPartialPressure },
-              { value: 'stick', label: t.tabStick },
-              { value: 'topOff', label: t.tabTopOff },
-              { value: 'equalize', label: t.tabEqualize },
-              { value: 'settings', label: t.tabSettings },
-              { value: 'info', label: t.tabInfo },
+            rows={[
+              [
+                { value: 'partialPressure', label: t.tabPartialPressure },
+                { value: 'stick', label: t.tabStick },
+                { value: 'topOff', label: t.tabTopOff },
+              ],
+              [
+                { value: 'equalize', label: t.tabEqualize },
+                { value: 'settings', label: t.tabSettings },
+                { value: 'mod', label: t.tabMod, compact: true },
+                { value: 'info', label: t.tabInfo, compact: true },
+              ],
             ]}
           />
         </View>
+        <UpdateNotice t={t} />
         <KeyboardAvoidingView
           style={appStyles.flex}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
           <ScrollView contentContainerStyle={appStyles.content} keyboardShouldPersistTaps="handled">
             {tab === 'info' ? (
-              <InfoScreen t={t} />
+              <InfoScreen t={t} language={state.settings.language} />
+            ) : tab === 'mod' ? (
+              <ModScreen
+                t={t}
+                form={state.mod}
+                language={state.settings.language}
+                onChange={(mod) => setState({ ...state, mod })}
+              />
             ) : tab === 'settings' ? (
               <SettingsScreen
                 t={t}
@@ -164,6 +191,61 @@ function LabelCard(props: {
       </View>
       <Text style={appStyles.note}>{props.t.labelNote}</Text>
     </Card>
+  );
+}
+
+function ModScreen(props: {
+  t: Strings;
+  form: ModForm;
+  language: Language;
+  onChange: (form: ModForm) => void;
+}) {
+  const appStyles = useThemedStyles(makeAppStyles);
+  const { t, form, language } = props;
+  const set = (key: keyof ModForm) => (text: string) => props.onChange({ ...form, [key]: text });
+  const fO2 = fromPercent(form.o2);
+  const maxPpO2 = parseNumber(form.maxPpO2);
+  const valid = fO2 > 0 && fO2 <= 1 && maxPpO2 > 0;
+  const mod = valid ? Math.floor(modMetres(fO2, maxPpO2)) : NaN;
+
+  return (
+    <>
+      <Card title={t.analysedGas}>
+        <Row>
+          <NumberField label={t.o2} unit="%" value={form.o2} onChange={set('o2')} />
+          <NumberField
+            label={t.labelPpO2}
+            unit="bar"
+            value={form.maxPpO2}
+            onChange={set('maxPpO2')}
+          />
+        </Row>
+      </Card>
+      <Card>
+        {valid ? (
+          <>
+            <Text style={appStyles.big}>{t.modResult(mod > 0 ? String(mod) : '—')}</Text>
+            <Text style={appStyles.note}>{t.modNote}</Text>
+          </>
+        ) : (
+          <Message text={t.errors.invalidInput} warning />
+        )}
+      </Card>
+      {valid ? (
+        <Card>
+          <NitroxLabel fO2={fO2} maxPpO2={maxPpO2} t={t} language={language} />
+          {canPrint ? (
+            <Pressable
+              style={appStyles.printButton}
+              onPress={() => printLabel(labelFields(fO2, maxPpO2, language), t)}
+              accessibilityRole="button"
+            >
+              <Text style={appStyles.printText}>{t.printLabel}</Text>
+            </Pressable>
+          ) : null}
+        </Card>
+      ) : null}
+    </>
   );
 }
 
@@ -553,14 +635,17 @@ const makeAppStyles = (colors: Palette) =>
   StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.background },
   flex: { flex: 1 },
-  title: {
-    fontSize: 24,
-    fontWeight: '700',
-    color: colors.text,
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
     paddingHorizontal: 16,
     paddingTop: 8,
-    paddingBottom: 12,
+    paddingBottom: 10,
   },
+  logo: { width: 28, height: 28, borderRadius: 6 },
+  title: { fontSize: 22, fontWeight: '700', color: colors.text },
   tabs: { paddingHorizontal: 16, paddingBottom: 12 },
   content: { paddingHorizontal: 16, paddingBottom: 32 },
   note: { fontSize: 13, color: colors.muted, marginTop: 10 },
@@ -574,4 +659,15 @@ const makeAppStyles = (colors: Palette) =>
     minHeight: 44,
   },
   resetText: { color: colors.accent, fontSize: 16, fontWeight: '500' },
+  printButton: {
+    alignSelf: 'center',
+    marginTop: 14,
+    backgroundColor: colors.accent,
+    borderRadius: 8,
+    paddingVertical: 12,
+    paddingHorizontal: 20,
+    minHeight: 44,
+    justifyContent: 'center',
+  },
+  printText: { color: colors.accentText, fontSize: 16, fontWeight: '600' },
 });

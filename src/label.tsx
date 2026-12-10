@@ -16,7 +16,26 @@ function formatDate(d: Date, language: Language): string {
   return language === 'fr' ? `${dd}/${mm}/${yyyy}` : `${yyyy}-${mm}-${dd}`;
 }
 
-/** Cylinder label drawn from a calculated mix. The MOD is rounded down to the metre. */
+/** Texts shown on a cylinder label. The MOD is rounded down to the metre. */
+export interface LabelFields {
+  nx: string;
+  /** "28 m", or "—" when the MOD is not positive. */
+  mod: string;
+  ppO2: string;
+  date: string;
+}
+
+export function labelFields(fO2: number, maxPpO2: number, language: Language): LabelFields {
+  const mod = Math.floor(modMetres(fO2, maxPpO2));
+  return {
+    nx: formatPercent(fO2, language),
+    mod: mod > 0 ? `${mod} m` : '—',
+    ppO2: `${formatNumber(maxPpO2, 1, language)} bar`,
+    date: formatDate(new Date(), language),
+  };
+}
+
+/** Cylinder label drawn on screen. */
 export function NitroxLabel(props: {
   fO2: number;
   maxPpO2: number;
@@ -25,34 +44,33 @@ export function NitroxLabel(props: {
   caption?: string;
 }) {
   const { fO2, maxPpO2, t, language } = props;
-  const mod = Math.floor(modMetres(fO2, maxPpO2));
-  const nx = formatPercent(fO2, language);
+  const f = labelFields(fO2, maxPpO2, language);
   return (
     <View style={styles.wrapper}>
       {props.caption ? <Text style={styles.caption}>{props.caption}</Text> : null}
       <View
         style={styles.label}
         accessible
-        accessibilityLabel={`Nitrox ${nx} %, MOD ${mod} m, ${t.labelPpO2} ${maxPpO2}`}
+        accessibilityLabel={`Nitrox ${f.nx} %, MOD ${f.mod}, ${t.labelPpO2} ${f.ppO2}`}
       >
         <View style={styles.band}>
           <Text style={styles.bandText}>NITROX</Text>
         </View>
         <View style={styles.body}>
           <Text style={styles.nx}>
-            Nx <Text style={styles.nxValue}>{nx}</Text>
+            Nx <Text style={styles.nxValue}>{f.nx}</Text>
           </Text>
           <View style={styles.line}>
             <Text style={styles.key}>MOD</Text>
-            <Text style={styles.value}>{mod > 0 ? `${mod} m` : '—'}</Text>
+            <Text style={styles.value}>{f.mod}</Text>
           </View>
           <View style={styles.line}>
             <Text style={styles.key}>{t.labelPpO2}</Text>
-            <Text style={styles.value}>{formatNumber(maxPpO2, 1, language)} bar</Text>
+            <Text style={styles.value}>{f.ppO2}</Text>
           </View>
           <View style={styles.line}>
             <Text style={styles.key}>{t.labelDate}</Text>
-            <Text style={styles.value}>{formatDate(new Date(), language)}</Text>
+            <Text style={styles.value}>{f.date}</Text>
           </View>
         </View>
       </View>
@@ -60,9 +78,12 @@ export function NitroxLabel(props: {
   );
 }
 
-const green = '#1B7A3A';
-const yellow = '#FFD60A';
-const ink = '#111111';
+export const LABEL_GREEN = '#1B7A3A';
+export const LABEL_YELLOW = '#FFD60A';
+export const LABEL_INK = '#111111';
+const green = LABEL_GREEN;
+const yellow = LABEL_YELLOW;
+const ink = LABEL_INK;
 
 const styles = StyleSheet.create({
   wrapper: { alignItems: 'center', marginTop: 4 },

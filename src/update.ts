@@ -35,3 +35,56 @@ export async function checkForUpdate(): Promise<UpdateResult> {
   window.location.reload();
   return 'reloading';
 }
+
+// New-version notice.
+//
+// Every build writes version.json (scripts/write-version.js), which the service worker
+// does not cache. The app fetches it at launch and when it comes back to the
+// foreground, at most once per CHECK_INTERVAL_MS, and compares it with its own version.
+
+const VERSION_URL = 'version.json';
+const NOTIFIED_KEY = 'yana/notifiedVersion';
+export const CHECK_INTERVAL_MS = 60 * 60 * 1000;
+
+/** Version published on the server, or null when it cannot be read. */
+export async function fetchPublishedVersion(): Promise<string | null> {
+  try {
+    const response = await fetch(VERSION_URL, { cache: 'no-store' });
+    if (!response.ok) return null;
+    const data: unknown = await response.json();
+    const version = (data as { version?: unknown } | null)?.version;
+    return typeof version === 'string' ? version : null;
+  } catch {
+    return null;
+  }
+}
+
+/** True when version a ("1.2.0") is above version b, comparing numbers left to right. */
+export function isNewer(a: string, b: string): boolean {
+  const pa = a.split('.').map(Number);
+  const pb = b.split('.').map(Number);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const x = pa[i] ?? 0;
+    const y = pb[i] ?? 0;
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+    if (x !== y) return x > y;
+  }
+  return false;
+}
+
+/**
+ * The published version if it is newer than `current` and the user has not been told
+ * about it yet; it is then recorded as told, so each version is announced once.
+ */
+export async function newVersionToAnnounce(current: string): Promise<string | null> {
+  if (typeof localStorage === 'undefined') return null;
+  const published = await fetchPublishedVersion();
+  if (!published || !isNewer(published, current)) return null;
+  try {
+    if (localStorage.getItem(NOTIFIED_KEY) === published) return null;
+    localStorage.setItem(NOTIFIED_KEY, published);
+  } catch {
+    return null;
+  }
+  return published;
+}

@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Image, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import app from '../app.json';
-import { Strings } from './i18n';
+import { Language, Strings } from './i18n';
+import { RELEASE_NOTES } from './releaseNotes';
 import { Palette, useThemedStyles } from './theme';
 import { Card } from './ui';
 import { UpdateResult, checkForUpdate } from './update';
@@ -25,7 +26,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 type UpdateStatus = 'idle' | 'checking' | UpdateResult;
 
-function UpdateButton({ t }: { t: Strings }) {
+export function UpdateButton({ t }: { t: Strings }) {
   const styles = useThemedStyles(makeStyles);
   const [status, setStatus] = useState<UpdateStatus>('idle');
   const busy = status === 'checking' || status === 'reloading';
@@ -61,7 +62,38 @@ function UpdateButton({ t }: { t: Strings }) {
   );
 }
 
-export function InfoScreen({ t }: { t: Strings }) {
+function ReleaseNotes({ t, language }: { t: Strings; language: Language }) {
+  const styles = useThemedStyles(makeStyles);
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Pressable
+        onPress={() => setOpen(!open)}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        style={styles.notesToggle}
+      >
+        <Text style={styles.link}>{open ? t.releaseNotesHide : t.releaseNotesShow}</Text>
+      </Pressable>
+      {open
+        ? RELEASE_NOTES.map((note) => (
+            <View key={note.version} style={styles.note}>
+              <Text style={styles.noteTitle}>
+                {t.infoVersion(note.version)} · {note.date}
+              </Text>
+              {note.changes[language].map((change, i) => (
+                <Text key={i} style={styles.body}>
+                  • {change}
+                </Text>
+              ))}
+            </View>
+          ))
+        : null}
+    </>
+  );
+}
+
+export function InfoScreen({ t, language }: { t: Strings; language: Language }) {
   const styles = useThemedStyles(makeStyles);
   return (
     <>
@@ -70,6 +102,7 @@ export function InfoScreen({ t }: { t: Strings }) {
         <Text style={styles.tagline}>{t.infoTagline}</Text>
         <Text style={styles.version}>{t.infoVersion(app.expo.version)}</Text>
         {Platform.OS === 'web' ? <UpdateButton t={t} /> : null}
+        <ReleaseNotes t={t} language={language} />
       </Card>
       {Platform.OS === 'web' ? (
         <Card title={t.infoInstallTitle}>
@@ -135,6 +168,9 @@ const makeStyles = (colors: Palette) =>
   buttonBusy: { opacity: 0.6 },
   buttonText: { color: colors.accentText, fontSize: 16, fontWeight: '600' },
   status: { fontSize: 14, color: colors.muted, textAlign: 'center', marginTop: 8 },
+  notesToggle: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', marginTop: 6 },
+  note: { marginTop: 10 },
+  noteTitle: { fontSize: 16, fontWeight: '700', color: colors.text, marginBottom: 4 },
   // White frame so the code stays scannable in the dark theme.
   qrFrame: {
     alignSelf: 'center',

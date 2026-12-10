@@ -70,31 +70,42 @@ export function Segmented<T extends string | boolean>(props: {
   );
 }
 
-/** Wrapping grid of tab buttons, three per row. */
+/**
+ * Tab buttons laid out in the given rows. Tabs share the width of their row; a compact
+ * tab only takes the width of its label.
+ */
 export function TabGrid<T extends string>(props: {
-  options: { value: T; label: string }[];
+  rows: { value: T; label: string; compact?: boolean }[][];
   value: T;
   onChange: (value: T) => void;
 }) {
   const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.tabGrid}>
-      {props.options.map((o) => {
-        const selected = o.value === props.value;
-        return (
-          <Pressable
-            key={o.value}
-            onPress={() => props.onChange(o.value)}
-            style={[styles.tab, selected && styles.segmentSelected]}
-            accessibilityRole="tab"
-            accessibilityState={{ selected }}
-          >
-            <Text style={[styles.segmentText, selected && styles.segmentTextSelected]}>
-              {o.label}
-            </Text>
-          </Pressable>
-        );
-      })}
+      {props.rows.map((row, r) => (
+        <View key={r} style={styles.tabRow}>
+          {row.map((o) => {
+            const selected = o.value === props.value;
+            return (
+              <Pressable
+                key={o.value}
+                onPress={() => props.onChange(o.value)}
+                style={[
+                  styles.tab,
+                  o.compact ? styles.tabCompact : styles.tabWide,
+                  selected && styles.segmentSelected,
+                ]}
+                accessibilityRole="tab"
+                accessibilityState={{ selected }}
+              >
+                <Text style={[styles.segmentText, styles.tabText, selected && styles.segmentTextSelected]}>
+                  {o.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      ))}
     </View>
   );
 }
@@ -167,19 +178,21 @@ const makeStyles = (colors: Palette) =>
     justifyContent: 'center',
   },
   segmentSelected: { backgroundColor: colors.accent },
-  tabGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  tabGrid: { gap: 6 },
+  tabRow: { flexDirection: 'row', gap: 6 },
   tab: {
-    flexBasis: '31%',
-    flexGrow: 1,
     borderWidth: 1,
     borderColor: colors.accent,
     borderRadius: 8,
-    paddingVertical: 8,
+    paddingVertical: 4,
     paddingHorizontal: 4,
     alignItems: 'center',
     justifyContent: 'center',
     minHeight: 44,
   },
+  tabWide: { flex: 1, minWidth: 0 },
+  tabCompact: { paddingHorizontal: 10 },
+  tabText: { fontSize: 14 },
   segmentText: { color: colors.accent, fontSize: 15, fontWeight: '500', textAlign: 'center' },
   segmentTextSelected: { color: colors.accentText },
   step: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 10 },

@@ -4,6 +4,8 @@
 module.exports = {
   globDirectory: 'dist/',
   globPatterns: ['**/*.{js,html,css,png,ico,json,ttf,woff,woff2}'],
+  // Fetched from the network to detect new versions (src/update.ts).
+  globIgnores: ['version.json'],
   swDest: 'dist/sw.js',
   skipWaiting: true,
   clientsClaim: true,

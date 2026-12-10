@@ -47,7 +47,14 @@ export interface EqualizeForm {
   bVolume: string;
 }
 
+/** Analysed gas for the MOD screen. */
+export interface ModForm {
+  o2: string;
+  maxPpO2: string;
+}
+
 export interface AppState {
+  mod: ModForm;
   partialPressure: MixForm;
   stick: MixForm;
   topOff: TopOffForm;
@@ -99,7 +106,13 @@ export const DEFAULT_EQUALIZE: EqualizeForm = {
   bVolume: '12',
 };
 
+export const DEFAULT_MOD: ModForm = {
+  o2: '32',
+  maxPpO2: String(DEFAULT_SETTINGS.maxPpO2),
+};
+
 export const DEFAULT_STATE: AppState = {
+  mod: DEFAULT_MOD,
   partialPressure: DEFAULT_MIX,
   stick: DEFAULT_MIX,
   topOff: DEFAULT_TOP_OFF,
@@ -161,6 +174,7 @@ export async function loadState(): Promise<AppState> {
     if (!raw) return DEFAULT_STATE;
     const saved = JSON.parse(raw) as Partial<AppState>;
     return {
+      mod: { ...DEFAULT_MOD, ...saved.mod },
       partialPressure: { ...DEFAULT_MIX, ...saved.partialPressure },
       stick: { ...DEFAULT_MIX, ...saved.stick },
       topOff: { ...DEFAULT_TOP_OFF, ...saved.topOff },

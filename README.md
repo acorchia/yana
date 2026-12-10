@@ -2,8 +2,11 @@
 
 Yet Another Nitrox Application.
 
-Expo / React Native app (Android and iOS) for nitrox blending.
+Nitrox blending web app, usable offline once added to the home screen. Written with
+Expo / React Native and exported for the web only (react-native-web).
 
+- **MOD**: analysed O2 and max ppO2 give the MOD and the cylinder label, which can be
+  printed (browser print dialog, paper or PDF; `src/print.ts`).
 - **Partial pressure**: cylinder now (O2 %, pressure) and wanted mix (O2 %, pressure)
   give the steps: bleed down to X bar if needed, add O2 up to Y bar, top off with air.
   Optional O2 bank (Settings): with the cylinder volume and the bank (e.g. B50) pressure,
@@ -25,11 +28,8 @@ Expo SDK 58 requires Node.js >= 22.13.
 
 ```
 npm install
-npx expo start        # scan the QR code with Expo Go (Android / iOS)
-npx expo start --web  # browser preview
+npm run web   # dev server with browser preview
 ```
-
-Store builds: `npx eas-cli@latest build -p android|ios` (EAS, no Mac needed).
 
 ## Web app (PWA)
 
@@ -38,14 +38,20 @@ Once added to the home screen it works offline: Workbox generates `sw.js`, which
 the whole export.
 
 ```
-npm run build:web   # expo export -p web + workbox generateSW → dist/
+npm run build:web   # expo export -p web + dist/version.json + workbox generateSW → dist/
 npm run deploy:web  # build:web + push dist/ to the gh-pages branch
 ```
+
+Before each deploy: bump `expo.version` in `app.json` (and `version` in `package.json`)
+and add a short entry to `src/releaseNotes.ts`, shown from the Info tab.
+`dist/version.json` carries the version and is kept out of the precache: the app fetches
+it at launch and when it comes back to the foreground (at most once an hour) and shows a
+notice, once per version, when a newer one is published (`src/update.ts`).
 
 `experiments.baseUrl` in `app.json` must match the repository name (`/yana`).
 `assets/share-qr.png` encodes the public address: regenerate it with
 `node scripts/make-qr.js` if the address changes.
-`ios.bundleIdentifier` and `android.package` in `app.json` are placeholders.
+Icons (`assets/favicon.png`, `public/icons/`) come from `node scripts/make-icons.js`.
 
 ## Calculation
 
