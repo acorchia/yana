@@ -10,6 +10,15 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '1.4.1',
+    date: '2026-12-11',
+    changes: {
+      fr: ['Le choix de langue « Vlaams » devient « Nederlands ».'],
+      en: ['The "Vlaams" language choice is now "Nederlands".'],
+      nl: ['De taalkeuze "Vlaams" heet nu "Nederlands".'],
+    },
+  },
+  {
     version: '1.4.0',
     date: '2026-12-11',
     changes: {

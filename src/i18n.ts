@@ -7,7 +7,7 @@ import { BlendError, MAX_PRESSURE, SettingsIssue } from './blending';
 export const LANGUAGES = {
   fr: { name: 'Français', htmlLang: 'fr', european: true },
   en: { name: 'English', htmlLang: 'en', european: false },
-  nl: { name: 'Vlaams', htmlLang: 'nl-BE', european: true },
+  nl: { name: 'Nederlands', htmlLang: 'nl-BE', european: true },
 } as const;
 
 export type Language = keyof typeof LANGUAGES;
@@ -282,7 +282,7 @@ const fr: Strings = {
     "Le modèle gaz réel utilise les constantes de van der Waals de l'O2 et du N2 (argon compté comme N2). C'est une approximation.",
 };
 
-/** Flemish (Belgian Dutch). Diving and blending terms still to be checked by a Flemish diver. */
+/** Dutch as written in Belgium. Diving and blending terms still to be checked by a Flemish diver. */
 const nl: Strings = {
   appTitle: 'Yana',
   tabMod: 'MOD',
