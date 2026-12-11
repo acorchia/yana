@@ -1,14 +1,14 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { modWholeMetres } from './blending';
 import { formatCompact } from './form';
-import { Language, Strings } from './i18n';
+import { LANGUAGES, Language, Strings } from './i18n';
 import { useTheme } from './theme';
 
 function formatDate(d: Date, language: Language): string {
   const dd = String(d.getDate()).padStart(2, '0');
   const mm = String(d.getMonth() + 1).padStart(2, '0');
   const yyyy = String(d.getFullYear());
-  return language === 'fr' ? `${dd}/${mm}/${yyyy}` : `${yyyy}-${mm}-${dd}`;
+  return LANGUAGES[language].european ? `${dd}/${mm}/${yyyy}` : `${yyyy}-${mm}-${dd}`;
 }
 
 /** Texts shown on a cylinder label. The MOD is rounded down to the metre. */

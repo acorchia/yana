@@ -10,11 +10,21 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '1.4.0',
+    date: '2026-12-11',
+    changes: {
+      fr: ['Yana en flamand : Réglages, Langue, Vlaams.'],
+      en: ['Yana in Flemish: Settings, Language, Vlaams.'],
+      nl: ['Yana in het Vlaams: Instellingen, Taal, Vlaams.'],
+    },
+  },
+  {
     version: '1.3.0',
     date: '2026-12-11',
     changes: {
       fr: ["Bouton « Signaler un problème » dans Info : un formulaire pré-rempli avec vos valeurs."],
       en: ['"Report a problem" button in Info: a form pre-filled with your values.'],
+      nl: ['Knop "Een probleem melden" in Info: een formulier, al ingevuld met uw waarden.'],
     },
   },
   {
@@ -37,6 +47,14 @@ export const RELEASE_NOTES: ReleaseNote[] = [
         '"Restore defaults" on every screen, warning for a stick above 40 %.',
         'More reliable update button.',
       ],
+      nl: [
+        'Mengsels gecorrigeerd wanneer het gas dat al in de fles zit helpt om het doel te bereiken.',
+        'Exacte MOD (Nx40 bij 1,4: 25 m), Nx op het etiket afgerond naar beneden op het hele procent.',
+        'Afrondingsregels in Info; drukken op 0,1 bar.',
+        'Fouten getoond onder de velden van de Instellingen.',
+        'Knop "Standaardwaarden" op elk scherm, waarschuwing voor een stick boven 40 %.',
+        'Betrouwbaardere updateknop.',
+      ],
     },
   },
   {
@@ -57,6 +75,13 @@ export const RELEASE_NOTES: ReleaseNote[] = [
         'Release notes in Info.',
         'More compact tabs, logo in the title.',
       ],
+      nl: [
+        'Nieuw MOD-scherm: geanalyseerde O2 en max ppO2 geven de MOD en het etiket.',
+        'Etiket afdrukken (papier of PDF).',
+        'Melding wanneer een nieuwe versie beschikbaar is.',
+        'Versienotities in Info.',
+        'Compactere tabbladen, logo in de titel.',
+      ],
     },
   },
   {
@@ -74,6 +99,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
         'EAN label with MOD and date.',
         'O2 bank option for partial pressure.',
         'Web app that works offline.',
+      ],
+      nl: [
+        'Partiële druk, stick, bijvullen en overvullen.',
+        'EAN-etiket met MOD en datum.',
+        'Optie zuurstoffles bij partiële druk.',
+        'Webapp die ook zonder verbinding werkt.',
       ],
     },
   },

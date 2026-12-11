@@ -51,7 +51,7 @@ import {
   toSettings,
   toTopOff,
 } from './src/form';
-import { Language, STRINGS, Strings } from './src/i18n';
+import { LANGUAGES, Language, STRINGS, Strings } from './src/i18n';
 import { InfoScreen } from './src/info';
 import { NitroxLabel, labelFields } from './src/label';
 import { canPrint, printLabel } from './src/print';
@@ -103,7 +103,7 @@ function Main({ state, setState }: { state: AppState; setState: (s: AppState) =>
 
   useEffect(() => {
     if (Platform.OS === 'web' && typeof document !== 'undefined')
-      document.documentElement.lang = language;
+      document.documentElement.lang = LANGUAGES[language].htmlLang;
   }, [language]);
 
   return (
@@ -699,10 +699,10 @@ function SettingsScreen(props: {
         <Segmented<Language>
           value={form.language}
           onChange={(language) => props.onChange({ ...form, language })}
-          options={[
-            { value: 'fr', label: 'Français' },
-            { value: 'en', label: 'English' },
-          ]}
+          options={(Object.keys(LANGUAGES) as Language[]).map((value) => ({
+            value,
+            label: LANGUAGES[value].name,
+          }))}
         />
       </Card>
       <ResetLink

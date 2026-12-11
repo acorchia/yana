@@ -1,6 +1,16 @@
 import { BlendError, MAX_PRESSURE, SettingsIssue } from './blending';
 
-export type Language = 'fr' | 'en';
+/**
+ * The app's languages: the name shown in the Settings, the page's HTML lang, and whether
+ * numbers and dates are written 0,5 and dd/mm/yyyy (else 0.5 and yyyy-mm-dd).
+ */
+export const LANGUAGES = {
+  fr: { name: 'Français', htmlLang: 'fr', european: true },
+  en: { name: 'English', htmlLang: 'en', european: false },
+  nl: { name: 'Vlaams', htmlLang: 'nl-BE', european: true },
+} as const;
+
+export type Language = keyof typeof LANGUAGES;
 
 const en = {
   appTitle: 'Yana',
@@ -272,4 +282,137 @@ const fr: Strings = {
     "Le modèle gaz réel utilise les constantes de van der Waals de l'O2 et du N2 (argon compté comme N2). C'est une approximation.",
 };
 
-export const STRINGS: Record<Language, Strings> = { en, fr };
+/** Flemish (Belgian Dutch). Diving and blending terms still to be checked by a Flemish diver. */
+const nl: Strings = {
+  appTitle: 'Yana',
+  tabMod: 'MOD',
+  analysedGas: 'Geanalyseerd gas',
+  modResult: (m) => `MOD: ${m} m`,
+  modNote: 'Afgerond naar beneden op de meter. 10 m zeewater per bar.',
+  printLabel: 'Etiket afdrukken',
+  tabPartialPressure: 'Partiële druk',
+  tabStick: 'Stick',
+  tabTopOff: 'Bijvullen',
+  tabEqualize: 'Overvullen',
+  tabSettings: 'Instellingen',
+  tabInfo: 'Info',
+  infoTagline: 'Yet Another Nitrox Application',
+  infoVersion: (v) => `Versie ${v}`,
+  roundingTitle: 'Afrondingen',
+  roundingRules: [
+    'Etiket: Nx afgerond naar beneden op het hele procent; de MOD wordt berekend met de exacte O2.',
+    'MOD: afgerond naar beneden op de meter.',
+    'ppO2 op het etiket: getoond zoals ingevoerd.',
+    'Fles aflaten tot: afgerond naar beneden op 0,1 bar.',
+    'Minimale druk in de zuurstoffles: afgerond naar boven op 0,1 bar.',
+    'Andere drukken: op 0,1 bar nauwkeurig; een toevoeging van minder dan 0,1 bar wordt als zodanig vermeld.',
+    'O2 in de resultaten: op 0,1 % nauwkeurig.',
+  ],
+  infoDisclaimerTitle: 'Waarschuwing',
+  infoDisclaimer:
+    'Yana wordt geleverd zoals het is, zonder enige garantie. De berekeningen kunnen fout zijn. U vult, u analyseert, u duikt: u draagt de verantwoordelijkheid. De auteur aanvaardt geen enkele aansprakelijkheid voor fouten, ongevallen of mislukte mengsels, en wil er ook niets over horen.',
+  infoOpenSourceTitle: 'Open source',
+  infoOpenSource: 'Vrije en open source software onder de MIT-licentie. Broncode:',
+  infoLicenseTitle: 'Licentie',
+  infoInstallTitle: 'Op het startscherm zetten',
+  infoInstall:
+    'Open deze pagina op uw gsm en zet ze via het menu van de browser op het startscherm. Yana opent dan als een app en werkt ook zonder verbinding.',
+  infoInstallIos: 'iPhone (Safari): knop Delen, dan "Zet op beginscherm".',
+  infoInstallAndroid: 'Android (Chrome): menu ⋮, dan "Toevoegen aan startscherm" of "App installeren".',
+  infoShareTitle: 'De app delen',
+  reportTitle: 'Een probleem melden',
+  reportText:
+    'Een fout resultaat, een vreemd scherm, een idee? Het formulier opent met de versie, uw browser en de ingevoerde waarden al ingevuld; kies het betrokken scherm. Het formulier is in het Frans en vraagt een verbinding.',
+  reportButton: 'Een probleem melden',
+  updateButton: 'De app bijwerken',
+  updateChecking: 'Zoeken naar een update…',
+  updateReloading: 'De update wordt geïnstalleerd…',
+  updateUpToDate: 'Yana is up-to-date.',
+  updateOffline: 'Kan niet controleren: geen verbinding.',
+  updateUnavailable: 'Bijwerken is niet mogelijk in deze browser.',
+  updateAvailable: (v) => `Versie ${v} van Yana is beschikbaar.`,
+  updateLater: 'Later',
+  releaseNotesShow: 'Versienotities',
+  releaseNotesHide: 'Versienotities verbergen',
+  infoShare: 'Geef het adres hieronder aan andere duikers, of laat hen de QR-code scannen.',
+  start: 'Fles bij de start',
+  topOffGas: 'Vulgas',
+  finalPressure: 'Einddruk',
+  inCylinder: 'Gas in de fles',
+  resultMix: (f, p) => `${f} % O2 bij ${p} bar`,
+  cylinder1: 'Fles 1',
+  cylinder2: 'Fles 2',
+  volume: 'Volume',
+  afterEqualize: 'Na het overvullen',
+  equalPressure: (p) => `Gemeenschappelijke druk: ${p} bar`,
+  cylinderMix: (name, f) => `${name}: ${f} % O2`,
+  donorNote: 'De fles met de hoogste druk behoudt haar mengsel; alleen de andere verandert.',
+  labelDate: 'Datum',
+  labelPpO2: 'ppO2 max',
+  labelNote: 'Berekende waarden: noteer de geanalyseerde O2 op het echte etiket.',
+  settingMaxPpO2: 'Maximale ppO2 voor de MOD',
+  target: 'Gewenst',
+  o2: 'O2',
+  pressure: 'Druk',
+  result: 'Te doen',
+  nothingToDo: 'Niets te doen: de fles bevat al het gewenste mengsel.',
+  stepBleed: (p) => `Laat de fles af tot ${p} bar`,
+  stepAddO2: (p, d) => `Voeg O2 toe tot ${p} bar (${d})`,
+  stepTopOff: (p, d) => `Vul bij met lucht tot ${p} bar (${d})`,
+  stepStick: (f, p, d) => `Zet de stick op ${f} % O2 en vul tot ${p} bar (${d})`,
+  added: (d) => `+${d} bar`,
+  addedUnderTenth: 'minder dan 0,1 bar',
+  analyse: 'Controleer het eindmengsel altijd met een analyser.',
+  errors: {
+    invalidInput: 'Voer geldige O2-percentages en drukken in.',
+    invalidSettings: 'De instellingen zijn ongeldig (zie het tabblad Instellingen).',
+    targetBelowLeanGas: 'De gewenste O2 ligt onder die van lucht: onmogelijk met deze gassen.',
+    targetAboveRichGas: 'De gewenste O2 ligt hoger dan wat het beschikbare gas kan leveren.',
+    impossible: 'Dit mengsel is onmogelijk vanaf deze fles, zelfs als ze leeg is.',
+    finalBelowStart: 'De einddruk ligt onder de begindruk.',
+    bankTooLow: 'Niet genoeg druk in de zuurstoffles voor dit mengsel, zelfs met een lege fles.',
+    pressureOutOfRange: `De drukken moeten tussen leeg (0 bar absoluut) en ${MAX_PRESSURE} bar liggen.`,
+    noGas: 'De fles bevat geen gas (0 bar absoluut).',
+  },
+  stepAddFill: (f, p, d) => `Voeg het vulgas (${f} % O2) toe tot ${p} bar (${d})`,
+  stickWarning: (f) =>
+    `De stick staat boven ${f} % O2: controleer of uw compressor en installatie dat toelaten.`,
+  modPpO2Note: (p) => `Los van de waarde in de Instellingen (${p} bar).`,
+  fieldIssues: {
+    notANumber: () => 'Voer een getal in.',
+    notPercent: () => 'Tussen 0 en 100 %.',
+    notAboveAir: () => 'Moet hoger zijn dan de O2 van lucht.',
+    negative: () => 'Moet 0 of meer zijn.',
+    notPositive: () => 'Moet groter zijn dan 0.',
+    tooCold: (c) => `Moet hoger zijn dan ${c} °C voor het van der Waals-model.`,
+  },
+  bankNeeded: (p) => `Er zou minstens ${p} bar in de zuurstoffles moeten zitten.`,
+  o2BankTitle: (v) => `Zuurstoffles (${v} L)`,
+  cylinderVolume: 'Volume van de fles',
+  bankAfter: (p) => `Zuurstoffles na het overvullen: ${p} bar`,
+  settingO2Bank: 'Zuurstoffles (partiële druk)',
+  settingO2BankVolume: 'Volume van de zuurstoffles',
+  o2BankNote:
+    'Indien ingeschakeld vraagt partiële druk het volume van de fles en de druk van de zuurstoffles. De O2 stroomt over door drukvereffening: de fles kan niet boven de druk komen die in de zuurstoffles overblijft, dus laat de app de fles zo nodig verder aflaten. De zuurstoffles bevat het vulgas hierboven.',
+  settingAirO2: 'O2 in lucht',
+  settingFillO2: 'O2 van het vulgas (partiële druk)',
+  settingStickMax: 'Maximale O2 van de stick',
+  settingModel: 'Gasmodel',
+  modelIdeal: 'Ideaal gas',
+  modelVdW: 'Reëel gas (van der Waals)',
+  settingTemperature: 'Gastemperatuur (alleen reëel gas)',
+  settingGauge: 'Drukken afgelezen op de manometer (relatief)',
+  settingAtm: 'Atmosferische druk',
+  settingLanguage: 'Taal',
+  settingTheme: 'Thema',
+  themeSystem: 'Systeem',
+  themeLight: 'Licht',
+  themeDark: 'Donker',
+  yes: 'Ja',
+  no: 'Nee',
+  resetDefaults: 'Standaardwaarden',
+  modelNote:
+    'Het model voor reëel gas gebruikt de van der Waals-constanten van O2 en N2 (argon geteld als N2). Het is een benadering.',
+};
+
+export const STRINGS: Record<Language, Strings> = { en, fr, nl };

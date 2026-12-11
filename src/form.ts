@@ -8,7 +8,7 @@ import {
   Settings,
 } from './blending';
 import { GasModel } from './gas';
-import { Language } from './i18n';
+import { LANGUAGES, Language } from './i18n';
 import type { ThemeMode } from './theme';
 
 /** Values exactly as typed by the user; numbers are parsed on use. */
@@ -135,7 +135,7 @@ export function parseNumber(text: string): number {
 
 export function formatNumber(n: number, digits: number, language: Language): string {
   const s = n.toFixed(digits);
-  return language === 'fr' ? s.replace('.', ',') : s;
+  return LANGUAGES[language].european ? s.replace('.', ',') : s;
 }
 
 /** Like formatNumber, rounding down: for a value that must not be exceeded. */
@@ -153,7 +153,7 @@ export function formatUp(n: number, digits: number, language: Language): string 
 /** Rounded to maxDigits decimals, trailing zeros dropped: 32 / 32,5 / 1,35. */
 export function formatCompact(n: number, maxDigits: number, language: Language): string {
   const s = n.toFixed(maxDigits).replace(/\.?0+$/, '');
-  return language === 'fr' ? s.replace('.', ',') : s;
+  return LANGUAGES[language].european ? s.replace('.', ',') : s;
 }
 
 /** O2 fraction as a percentage at 0.1 % resolution: 32 / 32,5. */
@@ -241,7 +241,7 @@ function merge<T extends object>(
 
 const SETTINGS_CHOICES = {
   gasModel: ['ideal', 'vanDerWaals'],
-  language: ['fr', 'en'],
+  language: Object.keys(LANGUAGES) as Language[],
   theme: ['system', 'light', 'dark'],
 } as const;
 
