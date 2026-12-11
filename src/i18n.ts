@@ -39,6 +39,10 @@ const en = {
   infoInstallIos: 'iPhone (Safari): Share button, then "Add to Home Screen".',
   infoInstallAndroid: 'Android (Chrome): ⋮ menu, then "Add to Home screen" or "Install app".',
   infoShareTitle: 'Share the app',
+  reportTitle: 'Report a problem',
+  reportText:
+    'A wrong result, an odd screen, an idea? The form opens with the version, your browser and the values you entered already filled in; choose the screen concerned. It is in French and needs a connection.',
+  reportButton: 'Report a problem',
   updateButton: 'Update the app',
   updateChecking: 'Looking for an update…',
   updateReloading: 'Installing the update…',
@@ -173,6 +177,10 @@ const fr: Strings = {
   infoInstallIos: "iPhone (Safari) : bouton Partager, puis « Sur l'écran d'accueil ».",
   infoInstallAndroid: "Android (Chrome) : menu ⋮, puis « Ajouter à l'écran d'accueil » ou « Installer l'application ».",
   infoShareTitle: "Partager l'application",
+  reportTitle: 'Signaler un problème',
+  reportText:
+    "Un résultat faux, un écran bizarre, une idée ? Le formulaire s'ouvre avec la version, votre navigateur et les valeurs saisies déjà remplis ; choisissez l'écran concerné. Il faut une connexion.",
+  reportButton: 'Signaler un problème',
   updateButton: "Mettre à jour l'application",
   updateChecking: "Recherche d'une mise à jour…",
   updateReloading: 'Installation de la mise à jour…',

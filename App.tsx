@@ -21,6 +21,7 @@ import {
   positiveIssue,
   settingsIssues,
 } from './src/blending';
+import { bugReportUrl } from './src/bugReport';
 import { VDW_MIN_TEMPERATURE_C } from './src/gas';
 import {
   AppState,
@@ -138,7 +139,11 @@ function Main({ state, setState }: { state: AppState; setState: (s: AppState) =>
         >
           <ScrollView contentContainerStyle={appStyles.content} keyboardShouldPersistTaps="handled">
             {tab === 'info' ? (
-              <InfoScreen t={t} language={state.settings.language} />
+              <InfoScreen
+                t={t}
+                language={state.settings.language}
+                reportUrl={bugReportUrl(state)}
+              />
             ) : tab === 'mod' ? (
               <ModScreen
                 t={t}

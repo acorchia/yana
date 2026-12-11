@@ -81,7 +81,16 @@ function ReleaseNotes({ t, language }: { t: Strings; language: Language }) {
   );
 }
 
-export function InfoScreen({ t, language }: { t: Strings; language: Language }) {
+export function InfoScreen({
+  t,
+  language,
+  reportUrl,
+}: {
+  t: Strings;
+  language: Language;
+  /** Pre-filled bug report form; see bugReport.ts. */
+  reportUrl: string;
+}) {
   const styles = useThemedStyles(makeStyles);
   return (
     <>
@@ -131,6 +140,10 @@ export function InfoScreen({ t, language }: { t: Strings; language: Language }) 
         >
           <Text style={styles.link}>{SOURCE_URL.replace('https://', '')}</Text>
         </Pressable>
+      </Card>
+      <Card title={t.reportTitle}>
+        <Text style={styles.body}>{t.reportText}</Text>
+        <PrimaryButton label={t.reportButton} onPress={() => Linking.openURL(reportUrl)} />
       </Card>
       <Card title={t.infoLicenseTitle}>
         <Text style={styles.license}>{LICENSE_TEXT}</Text>

@@ -10,6 +10,14 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '1.3.0',
+    date: '2026-12-11',
+    changes: {
+      fr: ["Bouton « Signaler un problème » dans Info : un formulaire pré-rempli avec vos valeurs."],
+      en: ['"Report a problem" button in Info: a form pre-filled with your values.'],
+    },
+  },
+  {
     version: '1.2.0',
     date: '2026-12-11',
     changes: {
