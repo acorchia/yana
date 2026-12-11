@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import app from '../app.json';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 import { Strings } from './i18n';
 import { UpdateButton } from './info';
 import { Palette, useThemedStyles } from './theme';
+import { LinkButton } from './ui';
 import { CHECK_INTERVAL_MS, newVersionToAnnounce } from './update';
 
 /** Banner telling the user, once per version, that a newer version is published. */
@@ -18,7 +18,7 @@ export function UpdateNotice({ t }: { t: Strings }) {
     const check = async (force = false) => {
       if (!force && Date.now() - lastCheck < CHECK_INTERVAL_MS) return;
       lastCheck = Date.now();
-      const found = await newVersionToAnnounce(app.expo.version);
+      const found = await newVersionToAnnounce();
       if (found && !stopped) setVersion(found);
     };
     const onVisible = () => {
@@ -39,13 +39,7 @@ export function UpdateNotice({ t }: { t: Strings }) {
     <View style={styles.banner} accessibilityLiveRegion="polite">
       <Text style={styles.text}>{t.updateAvailable(version)}</Text>
       <UpdateButton t={t} />
-      <Pressable
-        onPress={() => setVersion(null)}
-        accessibilityRole="button"
-        style={styles.later}
-      >
-        <Text style={styles.laterText}>{t.updateLater}</Text>
-      </Pressable>
+      <LinkButton label={t.updateLater} onPress={() => setVersion(null)} />
     </View>
   );
 }
@@ -62,6 +56,4 @@ const makeStyles = (colors: Palette) =>
       backgroundColor: colors.card,
     },
     text: { fontSize: 16, color: colors.text, textAlign: 'center' },
-    later: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: 16 },
-    laterText: { color: colors.accent, fontSize: 16, fontWeight: '500' },
   });

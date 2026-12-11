@@ -1,5 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { CylinderState, DEFAULT_SETTINGS, O2Bank, Settings } from './blending';
+import {
+  CylinderState,
+  CylinderWithVolume,
+  DEFAULT_MAX_PPO2,
+  DEFAULT_SETTINGS,
+  O2Bank,
+  Settings,
+} from './blending';
 import { GasModel } from './gas';
 import { Language } from './i18n';
 import type { ThemeMode } from './theme';
@@ -62,9 +69,8 @@ export interface AppState {
   settings: SettingsForm;
 }
 
-function percent(f: number): string {
-  return String(Math.round(f * 1000) / 10);
-}
+/** Default form value for an O2 fraction: as typed, with a dot ("20.9"). */
+const percent = (f: number) => formatPercent(f, 'en');
 
 export const DEFAULT_MIX: MixForm = {
   startO2: '20.9',
@@ -83,7 +89,7 @@ export const DEFAULT_SETTINGS_FORM: SettingsForm = {
   temperatureC: String(DEFAULT_SETTINGS.temperatureC),
   gaugePressures: DEFAULT_SETTINGS.gaugePressures,
   atmosphericPressure: String(DEFAULT_SETTINGS.atmosphericPressure),
-  maxPpO2: String(DEFAULT_SETTINGS.maxPpO2),
+  maxPpO2: String(DEFAULT_MAX_PPO2),
   o2Bank: false,
   o2BankVolume: '50',
   language: 'fr',
@@ -108,7 +114,7 @@ export const DEFAULT_EQUALIZE: EqualizeForm = {
 
 export const DEFAULT_MOD: ModForm = {
   o2: '32',
-  maxPpO2: String(DEFAULT_SETTINGS.maxPpO2),
+  maxPpO2: String(DEFAULT_MAX_PPO2),
 };
 
 export const DEFAULT_STATE: AppState = {
@@ -132,10 +138,56 @@ export function formatNumber(n: number, digits: number, language: Language): str
   return language === 'fr' ? s.replace('.', ',') : s;
 }
 
+/** Like formatNumber, rounding down: for a value that must not be exceeded. */
+export function formatDown(n: number, digits: number, language: Language): string {
+  const k = 10 ** digits;
+  return formatNumber(Math.floor(n * k + 1e-9) / k, digits, language);
+}
+
+/** Like formatNumber, rounding up: for a value that must at least be reached. */
+export function formatUp(n: number, digits: number, language: Language): string {
+  const k = 10 ** digits;
+  return formatNumber(Math.ceil(n * k - 1e-9) / k, digits, language);
+}
+
+/** Rounded to maxDigits decimals, trailing zeros dropped: 32 / 32,5 / 1,35. */
+export function formatCompact(n: number, maxDigits: number, language: Language): string {
+  const s = n.toFixed(maxDigits).replace(/\.?0+$/, '');
+  return language === 'fr' ? s.replace('.', ',') : s;
+}
+
+/** O2 fraction as a percentage at 0.1 % resolution: 32 / 32,5. */
+export function formatPercent(fO2: number, language: Language): string {
+  return formatCompact(fO2 * 100, 1, language);
+}
+
+function cylinder(o2: string, pressure: string): CylinderState {
+  return { fO2: fromPercent(o2), pressure: parseNumber(pressure) };
+}
+
 export function toCylinders(form: MixForm): { start: CylinderState; target: CylinderState } {
   return {
-    start: { fO2: parseNumber(form.startO2) / 100, pressure: parseNumber(form.startPressure) },
-    target: { fO2: parseNumber(form.targetO2) / 100, pressure: parseNumber(form.targetPressure) },
+    start: cylinder(form.startO2, form.startPressure),
+    target: cylinder(form.targetO2, form.targetPressure),
+  };
+}
+
+export function toTopOff(form: TopOffForm): {
+  start: CylinderState;
+  topO2: number;
+  finalPressure: number;
+} {
+  return {
+    start: cylinder(form.startO2, form.startPressure),
+    topO2: fromPercent(form.topO2),
+    finalPressure: parseNumber(form.finalPressure),
+  };
+}
+
+export function toEqualize(form: EqualizeForm): { a: CylinderWithVolume; b: CylinderWithVolume } {
+  return {
+    a: { ...cylinder(form.aO2, form.aPressure), volume: parseNumber(form.aVolume) },
+    b: { ...cylinder(form.bO2, form.bPressure), volume: parseNumber(form.bVolume) },
   };
 }
 
@@ -158,7 +210,6 @@ export function toSettings(form: SettingsForm): Settings {
     temperatureC: parseNumber(form.temperatureC),
     gaugePressures: form.gaugePressures,
     atmosphericPressure: parseNumber(form.atmosphericPressure),
-    maxPpO2: parseNumber(form.maxPpO2),
   };
 }
 
@@ -168,18 +219,44 @@ export function fromPercent(text: string): number {
 
 const STORAGE_KEY = 'yana/state/v1';
 
+/**
+ * The defaults, with each saved value of the same type put in their place; anything
+ * else (missing, other type, unknown choice) keeps the default.
+ */
+function merge<T extends object>(
+  defaults: T,
+  saved: unknown,
+  choices: { [K in keyof T]?: readonly T[K][] } = {},
+): T {
+  const result = { ...defaults };
+  if (typeof saved !== 'object' || saved === null) return result;
+  for (const key of Object.keys(defaults) as (keyof T)[]) {
+    const value = (saved as Partial<T>)[key];
+    const allowed = choices[key];
+    if (typeof value === typeof defaults[key] && (!allowed || allowed.includes(value as T[keyof T])))
+      result[key] = value as T[keyof T];
+  }
+  return result;
+}
+
+const SETTINGS_CHOICES = {
+  gasModel: ['ideal', 'vanDerWaals'],
+  language: ['fr', 'en'],
+  theme: ['system', 'light', 'dark'],
+} as const;
+
 export async function loadState(): Promise<AppState> {
   try {
     const raw = await AsyncStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_STATE;
-    const saved = JSON.parse(raw) as Partial<AppState>;
+    const saved = (JSON.parse(raw) ?? {}) as Record<keyof AppState, unknown>;
     return {
-      mod: { ...DEFAULT_MOD, ...saved.mod },
-      partialPressure: { ...DEFAULT_MIX, ...saved.partialPressure },
-      stick: { ...DEFAULT_MIX, ...saved.stick },
-      topOff: { ...DEFAULT_TOP_OFF, ...saved.topOff },
-      equalize: { ...DEFAULT_EQUALIZE, ...saved.equalize },
-      settings: { ...DEFAULT_SETTINGS_FORM, ...saved.settings },
+      mod: merge(DEFAULT_MOD, saved.mod),
+      partialPressure: merge(DEFAULT_MIX, saved.partialPressure),
+      stick: merge(DEFAULT_MIX, saved.stick),
+      topOff: merge(DEFAULT_TOP_OFF, saved.topOff),
+      equalize: merge(DEFAULT_EQUALIZE, saved.equalize),
+      settings: merge(DEFAULT_SETTINGS_FORM, saved.settings, SETTINGS_CHOICES),
     };
   } catch {
     return DEFAULT_STATE;

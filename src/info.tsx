@@ -4,12 +4,11 @@ import app from '../app.json';
 import { Language, Strings } from './i18n';
 import { RELEASE_NOTES } from './releaseNotes';
 import { Palette, useThemedStyles } from './theme';
-import { Card } from './ui';
+import { Card, LinkButton, PrimaryButton } from './ui';
 import { UpdateResult, checkForUpdate } from './update';
 
-export const SOURCE_URL = 'https://github.com/acorchia/yana';
-/** Public address of the web app; assets/share-qr.png encodes it (scripts/make-qr.js). */
-export const APP_URL = 'https://acorchia.github.io/yana/';
+/** Addresses kept in app.json (expo.extra); scripts/make-qr.js encodes appUrl. */
+const { appUrl: APP_URL, sourceUrl: SOURCE_URL } = app.expo.extra;
 
 const shareQr = require('../assets/share-qr.png');
 
@@ -44,15 +43,7 @@ export function UpdateButton({ t }: { t: Strings }) {
   };
   return (
     <>
-      <Pressable
-        onPress={run}
-        disabled={busy}
-        accessibilityRole="button"
-        accessibilityState={{ disabled: busy }}
-        style={[styles.button, busy && styles.buttonBusy]}
-      >
-        <Text style={styles.buttonText}>{t.updateButton}</Text>
-      </Pressable>
+      <PrimaryButton label={t.updateButton} onPress={run} disabled={busy} />
       {messages[status] ? (
         <Text style={styles.status} accessibilityLiveRegion="polite">
           {messages[status]}
@@ -67,14 +58,11 @@ function ReleaseNotes({ t, language }: { t: Strings; language: Language }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Pressable
+      <LinkButton
+        label={open ? t.releaseNotesHide : t.releaseNotesShow}
         onPress={() => setOpen(!open)}
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        style={styles.notesToggle}
-      >
-        <Text style={styles.link}>{open ? t.releaseNotesHide : t.releaseNotesShow}</Text>
-      </Pressable>
+        expanded={open}
+      />
       {open
         ? RELEASE_NOTES.map((note) => (
             <View key={note.version} style={styles.note}>
@@ -124,6 +112,13 @@ export function InfoScreen({ t, language }: { t: Strings; language: Language }) 
           <Image source={shareQr} style={styles.qr} accessibilityLabel={APP_URL} />
         </View>
       </Card>
+      <Card title={t.roundingTitle}>
+        {t.roundingRules.map((rule, i) => (
+          <Text key={i} style={[styles.body, i > 0 && styles.spaced]}>
+            • {rule}
+          </Text>
+        ))}
+      </Card>
       <Card title={t.infoDisclaimerTitle}>
         <Text style={styles.disclaimer}>{t.infoDisclaimer}</Text>
       </Card>
@@ -155,20 +150,7 @@ const makeStyles = (colors: Palette) =>
   link: { fontSize: 16, color: colors.accent, textDecorationLine: 'underline' },
   license: { fontSize: 12, color: colors.muted, lineHeight: 17 },
   spaced: { marginTop: 8 },
-  button: {
-    alignSelf: 'center',
-    marginTop: 14,
-    backgroundColor: colors.accent,
-    borderRadius: 8,
-    paddingVertical: 12,
-    paddingHorizontal: 20,
-    minHeight: 44,
-    justifyContent: 'center',
-  },
-  buttonBusy: { opacity: 0.6 },
-  buttonText: { color: colors.accentText, fontSize: 16, fontWeight: '600' },
   status: { fontSize: 14, color: colors.muted, textAlign: 'center', marginTop: 8 },
-  notesToggle: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', marginTop: 6 },
   note: { marginTop: 10 },
   noteTitle: { fontSize: 16, fontWeight: '700', color: colors.text, marginBottom: 4 },
   // White frame so the code stays scannable in the dark theme.

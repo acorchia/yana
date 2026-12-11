@@ -20,7 +20,9 @@ Expo / React Native and exported for the web only (react-native-web).
 
 Every mode draws a cylinder label: Nx (O2 %), MOD and date. MOD uses
 `10 msw/bar × (ppO2max / FO2 − 1)` (<https://en.wikipedia.org/wiki/Maximum_operating_depth>),
-rounded down to the metre, with ppO2max from Settings.
+rounded down to the metre (with a 1e-9 m tolerance, so 25 m for Nx40 at 1.4 bar is not
+lost to floating point). The labels of the blending screens use ppO2max from Settings;
+the MOD screen has its own ppO2max field.
 
 ## Running
 
@@ -42,13 +44,14 @@ npm run build:web   # expo export -p web + dist/version.json + workbox generateS
 npm run deploy:web  # build:web + push dist/ to the gh-pages branch
 ```
 
-Before each deploy: bump `expo.version` in `app.json` (and `version` in `package.json`)
-and add a short entry to `src/releaseNotes.ts`, shown from the Info tab.
+Before each deploy: bump `expo.version` in `app.json` (the only place the version is
+kept) and add a short entry to `src/releaseNotes.ts`, shown from the Info tab.
 `dist/version.json` carries the version and is kept out of the precache: the app fetches
 it at launch and when it comes back to the foreground (at most once an hour) and shows a
 notice, once per version, when a newer one is published (`src/update.ts`).
 
 `experiments.baseUrl` in `app.json` must match the repository name (`/yana`).
+The public and source addresses are in `app.json` (`expo.extra`).
 `assets/share-qr.png` encodes the public address: regenerate it with
 `node scripts/make-qr.js` if the address changes.
 Icons (`assets/favicon.png`, `public/icons/`) come from `node scripts/make-icons.js`.
@@ -66,7 +69,14 @@ n0*x0 + a*xr + t*xl = nf*xf
 
 Bleeding lowers `n0` without changing `x0`; the plan keeps the largest `n0` for which
 `a >= 0` and `t >= 0` (smallest bleed). Bleeding stops at atmospheric pressure, so
-`n0` never goes below the cylinder vented to the atmosphere (0 bar gauge). Partial pressure: `xr` = fill O2, `xl` = air.
+`n0` never goes below the cylinder vented to the atmosphere (0 bar gauge). The target
+may be leaner than air or richer than the rich gas when the gas kept makes up the
+difference (e.g. a rich residual mix): only these bounds decide.
+
+Displayed values: a bleed target is rounded down and a minimum bank pressure up;
+pressures are shown to 0.1 bar, and an addition under 0.1 bar is shown as such. Pressures above 500 bar are rejected as
+typing errors (a sanity bound, not a physical limit). Each calculation only checks the
+settings it uses; with the ideal gas the temperature is not used. Partial pressure: `xr` = fill O2, `xl` = air.
 Stick: `xr` = stick maximum, `xl` = air, and the stick setting is
 `(nf*xf - n0*x0) / (nf - n0)`.
 

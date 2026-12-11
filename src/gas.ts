@@ -10,6 +10,8 @@
 //     b_x = 1/8 sum_i sum_j (b_i^(1/3) + b_j^(1/3))^3 x_i x_j
 // - Gas constant R = 0.0831446261815324 L.bar/(K.mol):
 //   https://en.wikipedia.org/wiki/Gas_constant
+// - Critical temperature of the van der Waals equation, Tc = 8a / (27Rb), section
+//   "Critical point": https://en.wikipedia.org/wiki/Van_der_Waals_equation
 //
 // The inert part of every gas (including air) is modelled as pure N2: argon
 // and trace gases are not represented.
@@ -37,6 +39,16 @@ function mixtureConstants(fO2: number): { a: number; b: number } {
 function kelvin(temperatureC: number): number {
   return temperatureC + 273.15;
 }
+
+/**
+ * Lowest temperature (°C, exclusive) for the van der Waals model: the critical
+ * temperature of O2 with the constants above (about -118.6 °C), the highest of the
+ * two gases and so of their mixtures. Below it the isotherm is not monotonic and
+ * densityFromPressure could return the wrong root.
+ */
+export const VDW_MIN_TEMPERATURE_C = Math.max(
+  ...[O2, N2].map((g) => (8 * g.a) / (27 * R_L_BAR * g.b) - 273.15),
+);
 
 /** Absolute pressure (bar) of a gas at molar density rho (mol/L). */
 export function pressureFromDensity(

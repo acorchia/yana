@@ -1,11 +1,13 @@
-// Writes assets/share-qr.png, the QR code shown in the Info tab.
-// Run again (`node scripts/make-qr.js`) if the public address changes.
+// Writes assets/share-qr.png, the QR code shown in the Info tab, for the address in
+// app.json (expo.extra.appUrl). Run again (`node scripts/make-qr.js`) if it changes.
 const QRCode = require('qrcode');
+const fs = require('fs');
 const path = require('path');
 
-const APP_URL = 'https://acorchia.github.io/yana/';
+const root = path.join(__dirname, '..');
+const APP_URL = JSON.parse(fs.readFileSync(path.join(root, 'app.json'), 'utf8')).expo.extra.appUrl;
 
-QRCode.toFile(path.join(__dirname, '..', 'assets', 'share-qr.png'), APP_URL, {
+QRCode.toFile(path.join(root, 'assets', 'share-qr.png'), APP_URL, {
   width: 600,
   margin: 2,
   errorCorrectionLevel: 'M',

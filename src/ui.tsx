@@ -1,5 +1,5 @@
-import { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ReactNode, useRef } from 'react';
+import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Palette, useThemedStyles } from './theme';
 
 export function Card({ title, children }: { title?: string; children: ReactNode }) {
@@ -17,6 +17,8 @@ export function NumberField(props: {
   value: string;
   unit: string;
   onChange: (text: string) => void;
+  /** Shown under the field, which is then outlined as invalid. */
+  error?: string | null;
 }) {
   const styles = useThemedStyles(makeStyles);
   return (
@@ -24,7 +26,7 @@ export function NumberField(props: {
       <Text style={styles.label}>{props.label}</Text>
       <View style={styles.inputRow}>
         <TextInput
-          style={styles.input}
+          style={[styles.input, props.error ? styles.inputInvalid : null]}
           value={props.value}
           onChangeText={props.onChange}
           keyboardType="decimal-pad"
@@ -33,7 +35,39 @@ export function NumberField(props: {
         />
         <Text style={styles.unit}>{props.unit}</Text>
       </View>
+      {props.error ? <Text style={styles.fieldError}>{props.error}</Text> : null}
     </View>
+  );
+}
+
+/** Main action of a card: filled accent button. */
+export function PrimaryButton(props: { label: string; onPress: () => void; disabled?: boolean }) {
+  const styles = useThemedStyles(makeStyles);
+  return (
+    <Pressable
+      onPress={props.onPress}
+      disabled={props.disabled}
+      accessibilityRole="button"
+      aria-disabled={!!props.disabled}
+      style={[styles.primary, props.disabled && styles.primaryDisabled]}
+    >
+      <Text style={styles.primaryText}>{props.label}</Text>
+    </Pressable>
+  );
+}
+
+/** Secondary action shown as accent text, centred. */
+export function LinkButton(props: { label: string; onPress: () => void; expanded?: boolean }) {
+  const styles = useThemedStyles(makeStyles);
+  return (
+    <Pressable
+      onPress={props.onPress}
+      accessibilityRole="button"
+      aria-expanded={props.expanded}
+      style={styles.linkButton}
+    >
+      <Text style={styles.linkButtonText}>{props.label}</Text>
+    </Pressable>
   );
 }
 
@@ -58,7 +92,7 @@ export function Segmented<T extends string | boolean>(props: {
             onPress={() => props.onChange(o.value)}
             style={[styles.segment, selected && styles.segmentSelected]}
             accessibilityRole="button"
-            accessibilityState={{ selected }}
+            aria-pressed={selected}
           >
             <Text style={[styles.segmentText, selected && styles.segmentTextSelected]}>
               {o.label}
@@ -80,8 +114,32 @@ export function TabGrid<T extends string>(props: {
   onChange: (value: T) => void;
 }) {
   const styles = useThemedStyles(makeStyles);
+  const refs = useRef(new Map<T, { focus?: () => void } | null>());
+  const order = props.rows.flat().map((o) => o.value);
+  // Web keyboard support for the tab list: arrows move the selection and the focus.
+  const onKeyDown = (e: { key: string; preventDefault: () => void }) => {
+    const i = order.indexOf(props.value);
+    const next =
+      e.key === 'ArrowRight' || e.key === 'ArrowDown'
+        ? (i + 1) % order.length
+        : e.key === 'ArrowLeft' || e.key === 'ArrowUp'
+          ? (i - 1 + order.length) % order.length
+          : e.key === 'Home'
+            ? 0
+            : e.key === 'End'
+              ? order.length - 1
+              : -1;
+    if (next < 0) return;
+    e.preventDefault();
+    props.onChange(order[next]);
+    refs.current.get(order[next])?.focus?.();
+  };
   return (
-    <View style={styles.tabGrid}>
+    <View
+      style={styles.tabGrid}
+      role="tablist"
+      {...(Platform.OS === 'web' ? ({ onKeyDown } as object) : {})}
+    >
       {props.rows.map((row, r) => (
         <View key={r} style={styles.tabRow}>
           {row.map((o) => {
@@ -89,14 +147,18 @@ export function TabGrid<T extends string>(props: {
             return (
               <Pressable
                 key={o.value}
+                ref={(el) => {
+                  refs.current.set(o.value, el as { focus?: () => void } | null);
+                }}
+                tabIndex={selected ? 0 : -1}
                 onPress={() => props.onChange(o.value)}
                 style={[
                   styles.tab,
                   o.compact ? styles.tabCompact : styles.tabWide,
                   selected && styles.segmentSelected,
                 ]}
-                accessibilityRole="tab"
-                accessibilityState={{ selected }}
+                role="tab"
+                aria-selected={selected}
               >
                 <Text style={[styles.segmentText, styles.tabText, selected && styles.segmentTextSelected]}>
                   {o.label}
@@ -178,6 +240,26 @@ const makeStyles = (colors: Palette) =>
     justifyContent: 'center',
   },
   segmentSelected: { backgroundColor: colors.accent },
+  primary: {
+    alignSelf: 'center',
+    marginTop: 14,
+    backgroundColor: colors.accent,
+    borderRadius: 8,
+    paddingVertical: 12,
+    paddingHorizontal: 20,
+    minHeight: 44,
+    justifyContent: 'center',
+  },
+  primaryDisabled: { opacity: 0.6 },
+  primaryText: { color: colors.accentText, fontSize: 16, fontWeight: '600' },
+  linkButton: {
+    alignSelf: 'center',
+    justifyContent: 'center',
+    paddingVertical: 6,
+    paddingHorizontal: 16,
+    minHeight: 44,
+  },
+  linkButtonText: { color: colors.accent, fontSize: 16, fontWeight: '500' },
   tabGrid: { gap: 6 },
   tabRow: { flexDirection: 'row', gap: 6 },
   tab: {
@@ -194,6 +276,8 @@ const makeStyles = (colors: Palette) =>
   tabCompact: { paddingHorizontal: 10 },
   tabText: { fontSize: 14 },
   segmentText: { color: colors.accent, fontSize: 15, fontWeight: '500', textAlign: 'center' },
+  inputInvalid: { borderColor: colors.warning, borderWidth: 2 },
+  fieldError: { color: colors.warning, fontSize: 13, marginTop: 4, marginBottom: 6 },
   segmentTextSelected: { color: colors.accentText },
   step: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 10 },
   stepNumber: {

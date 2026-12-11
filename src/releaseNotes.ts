@@ -10,12 +10,34 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '1.2.0',
+    date: '2026-12-11',
+    changes: {
+      fr: [
+        "Mélanges corrigés quand le gaz déjà dans le bloc aide à atteindre la cible.",
+        "MOD exacte (Nx40 à 1,4 : 25 m), Nx de l'étiquette arrondi au pourcent inférieur.",
+        "Règles d'arrondi dans Info ; pressions au 0,1 bar.",
+        'Erreurs signalées sous les champs des Réglages.',
+        "Bouton « Valeurs par défaut » sur chaque écran, avertissement stick au-delà de 40 %.",
+        'Bouton de mise à jour plus fiable.',
+      ],
+      en: [
+        'Mixes fixed when the gas already in the cylinder helps reach the target.',
+        'Exact MOD (Nx40 at 1.4: 25 m), label Nx rounded down to the whole percent.',
+        'Rounding rules in Info; pressures to 0.1 bar.',
+        'Errors shown under the Settings fields.',
+        '"Restore defaults" on every screen, warning for a stick above 40 %.',
+        'More reliable update button.',
+      ],
+    },
+  },
+  {
     version: '1.1.0',
     date: '2026-12-10',
     changes: {
       fr: [
-        'Nouvel écran MOD : O2 analysé et ppO2 max donnent la MOD et l’étiquette.',
-        'Impression de l’étiquette (papier ou PDF).',
+        "Nouvel écran MOD : O2 analysé et ppO2 max donnent la MOD et l'étiquette.",
+        "Impression de l'étiquette (papier ou PDF).",
         'Avertissement quand une nouvelle version est disponible.',
         'Notes de version dans Info.',
         'Onglets plus compacts, logo dans le titre.',
@@ -36,7 +58,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       fr: [
         'Pression partielle, stick, remplissage et équilibrage.',
         'Étiquette EAN avec MOD et date.',
-        'Option bouteille d’O2 en pression partielle.',
+        "Option bouteille d'O2 en pression partielle.",
         'Application web utilisable hors ligne.',
       ],
       en: [

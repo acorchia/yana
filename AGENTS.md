@@ -1,4 +1,7 @@
-This is an Expo/React Native mobile application. Prioritize mobile-first patterns, performance, and cross-platform compatibility.
+Yana is a nitrox blending calculator written with Expo / React Native and exported for the
+**web only** (react-native-web), published as a PWA on GitHub Pages. There is no native
+Android/iOS build and no EAS. Prioritize mobile-first layouts (phone browsers, home-screen
+install) and offline use.
 
 ## Expo has changed — do not trust your training data
 
@@ -23,19 +26,13 @@ npx expo install --fix      # fix incompatible package versions
 
 Run lint and typecheck before declaring any task done.
 
-## Navigation & Routing
+## Structure
 
-- Use **Expo Router** for all navigation. Routes live in `src/app/` — every file there is a screen, `_layout.tsx` files define navigators. Keep non-route code (components, hooks, utils) outside `src/app/`.
-- Import `Link`, `router`, and `useLocalSearchParams` from `expo-router`.
-- Docs: https://docs.expo.dev/router/introduction.md
-
-## Building with EAS
-
-Use EAS to build, sign, and submit the app in the cloud (`eas build`, `eas submit`) and to ship over-the-air updates (`eas update`) — no local Xcode or Android Studio required. Run EAS CLI as `bunx eas-cli <command>` in Bun projects, or `npx eas-cli@latest <command>` otherwise; substitute that for bare `eas` in docs examples.
-Docs: https://docs.expo.dev/eas/index.md
-
-## Rules
-
-- If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
-- Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
-- Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
+- No Expo Router: `App.tsx` holds the tabs and screens; shared code lives in `src/`
+  (`blending.ts` calculations, `gas.ts` gas models, `form.ts` form values and formatting,
+  `i18n.ts` French/English strings, `ui.tsx` shared components).
+- Web build: `npm run build:web` (export, `dist/version.json`, Workbox service worker);
+  `npm run deploy:web` publishes `dist/` to GitHub Pages. See README.md.
+- The version lives only in `app.json` (`expo.version`); bump it and add an entry to
+  `src/releaseNotes.ts` before each deploy.
+- Do not add native-only libraries: everything must run in a browser.

@@ -2,6 +2,13 @@
 //
 // The service worker (sw.js, Workbox) uses skipWaiting + clientsClaim, so a newly
 // installed version takes control on its own; the page then reloads to show it.
+// The browser may also have installed it in the background already, while this page
+// still runs the old code: version.json then tells that a reload is needed.
+
+import app from '../app.json';
+
+/** Version of the code running in this page. */
+const RUNNING_VERSION = app.expo.version;
 
 export type UpdateResult = 'reloading' | 'upToDate' | 'offline' | 'unavailable';
 
@@ -19,7 +26,13 @@ export async function checkForUpdate(): Promise<UpdateResult> {
   }
 
   const incoming = registration.installing ?? registration.waiting;
-  if (!incoming) return 'upToDate';
+  if (!incoming) {
+    const published = await fetchPublishedVersion();
+    if (!published || !isNewer(published, RUNNING_VERSION)) return 'upToDate';
+    // Already installed by the browser: only this page is behind.
+    window.location.reload();
+    return 'reloading';
+  }
 
   await new Promise<void>((resolve) => {
     const timer = setTimeout(resolve, ACTIVATION_TIMEOUT_MS);
@@ -73,13 +86,14 @@ export function isNewer(a: string, b: string): boolean {
 }
 
 /**
- * The published version if it is newer than `current` and the user has not been told
- * about it yet; it is then recorded as told, so each version is announced once.
+ * The published version if it is newer than the running one and the user has not
+ * been told about it yet; it is then recorded as told, so each version is announced
+ * once.
  */
-export async function newVersionToAnnounce(current: string): Promise<string | null> {
+export async function newVersionToAnnounce(): Promise<string | null> {
   if (typeof localStorage === 'undefined') return null;
   const published = await fetchPublishedVersion();
-  if (!published || !isNewer(published, current)) return null;
+  if (!published || !isNewer(published, RUNNING_VERSION)) return null;
   try {
     if (localStorage.getItem(NOTIFIED_KEY) === published) return null;
     localStorage.setItem(NOTIFIED_KEY, published);

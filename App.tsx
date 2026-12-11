@@ -10,32 +10,63 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { modMetres, planEqualize, planPartialPressure, planStick, planTopOff } from './src/blending';
+import {
+  STICK_WARNING_O2,
+  SettingsIssue,
+  modWholeMetres,
+  planEqualize,
+  planPartialPressure,
+  planStick,
+  planTopOff,
+  positiveIssue,
+  settingsIssues,
+} from './src/blending';
+import { VDW_MIN_TEMPERATURE_C } from './src/gas';
 import {
   AppState,
+  DEFAULT_EQUALIZE,
+  DEFAULT_MIX,
+  DEFAULT_MOD,
   DEFAULT_SETTINGS_FORM,
   DEFAULT_STATE,
+  DEFAULT_TOP_OFF,
   EqualizeForm,
   MixForm,
   ModForm,
   SettingsForm,
   TopOffForm,
+  formatCompact,
+  formatDown,
   formatNumber,
+  formatPercent,
+  formatUp,
   fromPercent,
   loadState,
   parseNumber,
   saveState,
   toCylinders,
+  toEqualize,
   toO2Bank,
   toSettings,
+  toTopOff,
 } from './src/form';
 import { Language, STRINGS, Strings } from './src/i18n';
 import { InfoScreen } from './src/info';
-import { NitroxLabel, formatPercent, labelFields } from './src/label';
+import { NitroxLabel, labelFields } from './src/label';
 import { canPrint, printLabel } from './src/print';
 import { UpdateNotice } from './src/updateNotice';
 import { Palette, ThemeMode, ThemeProvider, useThemedStyles } from './src/theme';
-import { Card, Message, NumberField, Row, Segmented, Steps, TabGrid } from './src/ui';
+import {
+  Card,
+  LinkButton,
+  Message,
+  NumberField,
+  PrimaryButton,
+  Row,
+  Segmented,
+  Steps,
+  TabGrid,
+} from './src/ui';
 
 const logo = require('./assets/logo.png');
 
@@ -67,6 +98,12 @@ function Main({ state, setState }: { state: AppState; setState: (s: AppState) =>
   const [tab, setTab] = useState<Tab>('partialPressure');
   const appStyles = useThemedStyles(makeAppStyles);
   const t = STRINGS[state.settings.language];
+  const language = state.settings.language;
+
+  useEffect(() => {
+    if (Platform.OS === 'web' && typeof document !== 'undefined')
+      document.documentElement.lang = language;
+  }, [language]);
 
   return (
     <SafeAreaProvider>
@@ -106,7 +143,7 @@ function Main({ state, setState }: { state: AppState; setState: (s: AppState) =>
               <ModScreen
                 t={t}
                 form={state.mod}
-                language={state.settings.language}
+                settings={state.settings}
                 onChange={(mod) => setState({ ...state, mod })}
               />
             ) : tab === 'settings' ? (
@@ -167,6 +204,11 @@ function GasFields(props: {
   );
 }
 
+/** Restores the defaults of the current screen's values. */
+function ResetLink({ t, onPress }: { t: Strings; onPress: () => void }) {
+  return <LinkButton label={t.resetDefaults} onPress={onPress} />;
+}
+
 function LabelCard(props: {
   t: Strings;
   settings: SettingsForm;
@@ -197,16 +239,18 @@ function LabelCard(props: {
 function ModScreen(props: {
   t: Strings;
   form: ModForm;
-  language: Language;
+  settings: SettingsForm;
   onChange: (form: ModForm) => void;
 }) {
   const appStyles = useThemedStyles(makeAppStyles);
-  const { t, form, language } = props;
+  const { t, form } = props;
+  const language = props.settings.language;
   const set = (key: keyof ModForm) => (text: string) => props.onChange({ ...form, [key]: text });
   const fO2 = fromPercent(form.o2);
   const maxPpO2 = parseNumber(form.maxPpO2);
   const valid = fO2 > 0 && fO2 <= 1 && maxPpO2 > 0;
-  const mod = valid ? Math.floor(modMetres(fO2, maxPpO2)) : NaN;
+  const mod = valid ? modWholeMetres(fO2, maxPpO2) : null;
+  const settingsPpO2 = parseNumber(props.settings.maxPpO2);
 
   return (
     <>
@@ -220,11 +264,16 @@ function ModScreen(props: {
             onChange={set('maxPpO2')}
           />
         </Row>
+        {settingsPpO2 > 0 ? (
+          <Text style={appStyles.note}>
+            {t.modPpO2Note(formatCompact(settingsPpO2, 3, language))}
+          </Text>
+        ) : null}
       </Card>
       <Card>
         {valid ? (
           <>
-            <Text style={appStyles.big}>{t.modResult(mod > 0 ? String(mod) : '—')}</Text>
+            <Text style={appStyles.big}>{t.modResult(mod !== null ? String(mod) : '—')}</Text>
             <Text style={appStyles.note}>{t.modNote}</Text>
           </>
         ) : (
@@ -235,16 +284,14 @@ function ModScreen(props: {
         <Card>
           <NitroxLabel fO2={fO2} maxPpO2={maxPpO2} t={t} language={language} />
           {canPrint ? (
-            <Pressable
-              style={appStyles.printButton}
+            <PrimaryButton
+              label={t.printLabel}
               onPress={() => printLabel(labelFields(fO2, maxPpO2, language), t)}
-              accessibilityRole="button"
-            >
-              <Text style={appStyles.printText}>{t.printLabel}</Text>
-            </Pressable>
+            />
           ) : null}
         </Card>
       ) : null}
+      <ResetLink t={t} onPress={() => props.onChange(DEFAULT_MOD)} />
     </>
   );
 }
@@ -320,11 +367,13 @@ function MixScreen(props: {
           <Steps steps={outcome.steps} />
         )}
         {outcome.bankAfter ? <Text style={appStyles.big}>{outcome.bankAfter}</Text> : null}
+        {outcome.warning ? <Message text={outcome.warning} warning /> : null}
         <Text style={appStyles.note}>{t.analyse}</Text>
       </Card>
       {outcome.error ? null : (
         <LabelCard t={t} settings={props.settings} labels={[{ fO2: fromPercent(form.targetO2) }]} />
       )}
+      <ResetLink t={t} onPress={() => props.onChange(DEFAULT_MIX)} />
     </>
   );
 }
@@ -335,35 +384,54 @@ function describePlan(
   settingsForm: SettingsForm,
   t: Strings,
   lang: Language,
-): { steps: string[]; error?: string; bankAfter?: string } {
+): { steps: string[]; error?: string; bankAfter?: string; warning?: string } {
   const { start, target } = toCylinders(form);
   const settings = toSettings(settingsForm);
   const bar = (p: number) => formatNumber(p, 1, lang);
-  const minDelta = 0.05; // below display resolution
+  // Pressures are shown to 0.1 bar. A real addition that rounds to 0.0 bar still gets
+  // its step, marked "under 0.1 bar"; below 0.001 bar it is numerical noise.
+  const shown = (delta: number) => delta >= 0.001;
+  const added = (delta: number) =>
+    delta < 0.05 ? t.addedUnderTenth : t.added(formatNumber(delta, 1, lang));
+  // A bleed target is a pressure not to exceed, rounded down; see also bankNeeded.
+  const bleedStep = (p: number) => t.stepBleed(formatDown(p, 1, lang));
   const steps: string[] = [];
 
   if (mode === 'partialPressure') {
     const plan = planPartialPressure(start, target, settings, toO2Bank(form, settingsForm));
     if (!plan.ok) {
-      const needed = plan.bankNeeded !== undefined ? ' ' + t.bankNeeded(bar(plan.bankNeeded)) : '';
+      // A minimum to reach, rounded up.
+      const needed =
+        plan.bankNeeded !== undefined ? ' ' + t.bankNeeded(formatUp(plan.bankNeeded, 1, lang)) : '';
       return { steps, error: t.errors[plan.error] + needed };
     }
-    if (plan.bleedTo !== null) steps.push(t.stepBleed(bar(plan.bleedTo)));
-    if (plan.o2Added >= minDelta) steps.push(t.stepAddO2(bar(plan.afterO2), bar(plan.o2Added)));
-    if (plan.topOffAdded >= minDelta)
-      steps.push(t.stepTopOff(bar(plan.final), bar(plan.topOffAdded)));
+    if (plan.bleedTo !== null) steps.push(bleedStep(plan.bleedTo));
+    if (shown(plan.o2Added)) {
+      const to = bar(plan.afterO2);
+      const d = added(plan.o2Added);
+      steps.push(
+        settings.fillO2 < 0.9995
+          ? t.stepAddFill(formatPercent(settings.fillO2, lang), to, d)
+          : t.stepAddO2(to, d),
+      );
+    }
+    if (shown(plan.topOffAdded)) steps.push(t.stepTopOff(bar(plan.final), added(plan.topOffAdded)));
     const bankAfter = plan.bankAfter !== null ? t.bankAfter(bar(plan.bankAfter)) : undefined;
     return { steps, bankAfter };
   }
 
   const plan = planStick(start, target, settings);
   if (!plan.ok) return { steps, error: t.errors[plan.error] };
-  if (plan.bleedTo !== null) steps.push(t.stepBleed(bar(plan.bleedTo)));
-  if (plan.stickO2 !== null && plan.added >= minDelta)
+  if (plan.bleedTo !== null) steps.push(bleedStep(plan.bleedTo));
+  if (plan.stickO2 !== null && shown(plan.added))
     steps.push(
-      t.stepStick(formatNumber(plan.stickO2 * 100, 1, lang), bar(plan.final), bar(plan.added)),
+      t.stepStick(formatPercent(plan.stickO2, lang), bar(plan.final), added(plan.added)),
     );
-  return { steps };
+  const warning =
+    plan.stickO2 !== null && plan.stickO2 > STICK_WARNING_O2 + 1e-9
+      ? t.stickWarning(formatPercent(STICK_WARNING_O2, lang))
+      : undefined;
+  return { steps, warning };
 }
 
 function TopOffScreen(props: {
@@ -377,16 +445,10 @@ function TopOffScreen(props: {
   const lang = props.settings.language;
   const set = (key: keyof TopOffForm) => (text: string) => props.onChange({ ...form, [key]: text });
 
-  const result = useMemo(
-    () =>
-      planTopOff(
-        { fO2: fromPercent(form.startO2), pressure: parseNumber(form.startPressure) },
-        fromPercent(form.topO2),
-        parseNumber(form.finalPressure),
-        toSettings(props.settings),
-      ),
-    [form, props.settings],
-  );
+  const result = useMemo(() => {
+    const { start, topO2, finalPressure } = toTopOff(form);
+    return planTopOff(start, topO2, finalPressure, toSettings(props.settings));
+  }, [form, props.settings]);
 
   return (
     <>
@@ -422,6 +484,7 @@ function TopOffScreen(props: {
       {result.ok ? (
         <LabelCard t={t} settings={props.settings} labels={[{ fO2: result.fO2 }]} />
       ) : null}
+      <ResetLink t={t} onPress={() => props.onChange(DEFAULT_TOP_OFF)} />
     </>
   );
 }
@@ -438,23 +501,10 @@ function EqualizeScreen(props: {
   const set = (key: keyof EqualizeForm) => (text: string) =>
     props.onChange({ ...form, [key]: text });
 
-  const result = useMemo(
-    () =>
-      planEqualize(
-        {
-          fO2: fromPercent(form.aO2),
-          pressure: parseNumber(form.aPressure),
-          volume: parseNumber(form.aVolume),
-        },
-        {
-          fO2: fromPercent(form.bO2),
-          pressure: parseNumber(form.bPressure),
-          volume: parseNumber(form.bVolume),
-        },
-        toSettings(props.settings),
-      ),
-    [form, props.settings],
-  );
+  const result = useMemo(() => {
+    const { a, b } = toEqualize(form);
+    return planEqualize(a, b, toSettings(props.settings));
+  }, [form, props.settings]);
 
   const cylinder = (prefix: 'a' | 'b', title: string) => (
     <Card title={title}>
@@ -503,8 +553,27 @@ function EqualizeScreen(props: {
           ]}
         />
       ) : null}
+      <ResetLink t={t} onPress={() => props.onChange(DEFAULT_EQUALIZE)} />
     </>
   );
+}
+
+/** Messages for invalid Settings fields, shown under each field. */
+function settingsErrors(form: SettingsForm, t: Strings) {
+  const minTemperature = formatNumber(Math.ceil(VDW_MIN_TEMPERATURE_C), 0, form.language);
+  const message = (issue: SettingsIssue | null | undefined) =>
+    issue ? t.fieldIssues[issue](minTemperature) : null;
+  const issues = settingsIssues(toSettings(form));
+  return {
+    airO2: message(issues.airO2),
+    fillO2: message(issues.fillO2),
+    stickMaxO2: message(issues.stickMaxO2),
+    temperatureC: message(issues.temperatureC),
+    atmosphericPressure: message(issues.atmosphericPressure),
+    // Not blending settings: the label's ppO2 and the O2 bank volume.
+    maxPpO2: message(positiveIssue(parseNumber(form.maxPpO2))),
+    o2BankVolume: message(positiveIssue(parseNumber(form.o2BankVolume))),
+  };
 }
 
 function SettingsScreen(props: {
@@ -516,28 +585,38 @@ function SettingsScreen(props: {
   const { t, form } = props;
   const set = (key: keyof SettingsForm) => (value: string) =>
     props.onChange({ ...form, [key]: value });
+  const errors = settingsErrors(form, t);
 
   return (
     <>
       <Card title={t.tabSettings}>
-        <NumberField label={t.settingAirO2} unit="%" value={form.airO2} onChange={set('airO2')} />
+        <NumberField
+          label={t.settingAirO2}
+          unit="%"
+          value={form.airO2}
+          onChange={set('airO2')}
+          error={errors.airO2}
+        />
         <NumberField
           label={t.settingFillO2}
           unit="%"
           value={form.fillO2}
           onChange={set('fillO2')}
+          error={errors.fillO2}
         />
         <NumberField
           label={t.settingStickMax}
           unit="%"
           value={form.stickMaxO2}
           onChange={set('stickMaxO2')}
+          error={errors.stickMaxO2}
         />
         <NumberField
           label={t.settingMaxPpO2}
           unit="bar"
           value={form.maxPpO2}
           onChange={set('maxPpO2')}
+          error={errors.maxPpO2}
         />
       </Card>
       <Card title={t.settingO2Bank}>
@@ -557,6 +636,7 @@ function SettingsScreen(props: {
               unit="L"
               value={form.o2BankVolume}
               onChange={set('o2BankVolume')}
+              error={errors.o2BankVolume}
             />
           </>
         ) : null}
@@ -577,6 +657,7 @@ function SettingsScreen(props: {
           unit="°C"
           value={form.temperatureC}
           onChange={set('temperatureC')}
+          error={errors.temperatureC}
         />
         <Text style={appStyles.note}>{t.modelNote}</Text>
       </Card>
@@ -595,6 +676,7 @@ function SettingsScreen(props: {
           unit="bar"
           value={form.atmosphericPressure}
           onChange={set('atmosphericPressure')}
+          error={errors.atmosphericPressure}
         />
       </Card>
       <Card title={t.settingTheme}>
@@ -618,15 +700,12 @@ function SettingsScreen(props: {
           ]}
         />
       </Card>
-      <Pressable
-        style={appStyles.resetButton}
+      <ResetLink
+        t={t}
         onPress={() =>
           props.onChange({ ...DEFAULT_SETTINGS_FORM, language: form.language, theme: form.theme })
         }
-        accessibilityRole="button"
-      >
-        <Text style={appStyles.resetText}>{t.resetDefaults}</Text>
-      </Pressable>
+      />
     </>
   );
 }
@@ -652,22 +731,4 @@ const makeAppStyles = (colors: Palette) =>
   big: { fontSize: 18, color: colors.text, marginBottom: 6 },
   labels: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 16 },
   spacer: { height: 12 },
-  resetButton: {
-    alignSelf: 'center',
-    paddingVertical: 12,
-    paddingHorizontal: 20,
-    minHeight: 44,
-  },
-  resetText: { color: colors.accent, fontSize: 16, fontWeight: '500' },
-  printButton: {
-    alignSelf: 'center',
-    marginTop: 14,
-    backgroundColor: colors.accent,
-    borderRadius: 8,
-    paddingVertical: 12,
-    paddingHorizontal: 20,
-    minHeight: 44,
-    justifyContent: 'center',
-  },
-  printText: { color: colors.accentText, fontSize: 16, fontWeight: '600' },
 });

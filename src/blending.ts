@@ -29,7 +29,7 @@
 //   P(bank: nb - a*Vc/Vb, xr) >= P(cylinder: n0 + a, mix after O2)
 // The plan keeps the largest n0 that also meets this condition.
 
-import { GasModel, densityFromPressure, pressureFromDensity } from './gas';
+import { GasModel, VDW_MIN_TEMPERATURE_C, densityFromPressure, pressureFromDensity } from './gas';
 
 export interface Settings {
   /** O2 fraction of the top-off air, and of the stick output with no O2 added. */
@@ -45,8 +45,6 @@ export interface Settings {
   gaugePressures: boolean;
   /** Added to gauge pressures to get absolute pressures (bar). */
   atmosphericPressure: number;
-  /** Maximum O2 partial pressure used for the MOD (bar). */
-  maxPpO2: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -57,8 +55,16 @@ export const DEFAULT_SETTINGS: Settings = {
   temperatureC: 20,
   gaugePressures: true,
   atmosphericPressure: 1.01325,
-  maxPpO2: 1.4,
 };
+
+/** Default maximum O2 partial pressure for the MOD (bar). */
+export const DEFAULT_MAX_PPO2 = 1.4;
+
+/**
+ * Stick output above which the app warns. 40 % is a usual limit for blending with a
+ * stick; not checked against a source.
+ */
+export const STICK_WARNING_O2 = 0.4;
 
 export interface CylinderState {
   /** O2 fraction, 0..1. */
@@ -74,7 +80,9 @@ export type BlendError =
   | 'targetAboveRichGas'
   | 'impossible'
   | 'finalBelowStart'
-  | 'bankTooLow';
+  | 'bankTooLow'
+  | 'pressureOutOfRange'
+  | 'noGas';
 
 /** O2 bank (e.g. a B50) feeding the fill O2 by equalization. */
 export interface O2Bank {
@@ -118,6 +126,12 @@ export type Failure = {
 
 const EPS = 1e-9;
 
+/**
+ * Highest pressure accepted (bar, as typed). Not a physical limit: a sanity bound so
+ * that typing errors (2000 for 200) are caught; diving cylinders are well below it.
+ */
+export const MAX_PRESSURE = 500;
+
 function toAbsolute(p: number, s: Settings): number {
   return s.gaugePressures ? p + s.atmosphericPressure : p;
 }
@@ -126,51 +140,117 @@ function fromAbsolute(p: number, s: Settings): number {
   return s.gaugePressures ? p - s.atmosphericPressure : p;
 }
 
+/**
+ * Temperature for the gas model. Ideal-gas results do not depend on it (amounts are
+ * all proportional to 1/T), so a fixed value is used and the setting may be empty.
+ */
+function temperature(s: Settings): number {
+  return s.gasModel === 'ideal' ? 20 : s.temperatureC;
+}
+
 function amount(fO2: number, displayedPressure: number, s: Settings): number {
-  return densityFromPressure(toAbsolute(displayedPressure, s), fO2, s.gasModel, s.temperatureC);
+  return densityFromPressure(toAbsolute(displayedPressure, s), fO2, s.gasModel, temperature(s));
 }
 
 function pressureOf(n: number, fO2: number, s: Settings): number {
-  return fromAbsolute(pressureFromDensity(n, fO2, s.gasModel, s.temperatureC), s);
+  return fromAbsolute(pressureFromDensity(n, fO2, s.gasModel, temperature(s)), s);
 }
 
-function validState(c: CylinderState, s: Settings): boolean {
-  return (
-    Number.isFinite(c.fO2) &&
-    Number.isFinite(c.pressure) &&
-    c.fO2 >= 0 &&
-    c.fO2 <= 1 &&
-    toAbsolute(c.pressure, s) >= 0
-  );
+function validFraction(f: number): boolean {
+  return Number.isFinite(f) && f >= 0 && f <= 1;
 }
 
-function validSettings(s: Settings): boolean {
-  const fractions = [s.airO2, s.fillO2, s.stickMaxO2];
-  return (
-    fractions.every((f) => Number.isFinite(f) && f >= 0 && f <= 1) &&
-    s.fillO2 > s.airO2 &&
-    s.stickMaxO2 > s.airO2 &&
-    Number.isFinite(s.temperatureC) &&
-    s.temperatureC > -273.15 &&
-    Number.isFinite(s.atmosphericPressure) &&
-    s.atmosphericPressure >= 0 &&
-    Number.isFinite(s.maxPpO2) &&
-    s.maxPpO2 > 0
-  );
+/** Why a setting is invalid; the Settings screen shows it under the field. */
+export type SettingsIssue =
+  | 'notANumber'
+  | 'notPercent'
+  | 'notAboveAir'
+  | 'negative'
+  | 'notPositive'
+  | 'tooCold';
+
+export type SettingsField =
+  | 'airO2'
+  | 'fillO2'
+  | 'stickMaxO2'
+  | 'temperatureC'
+  | 'atmosphericPressure';
+
+/** Issue with a value that must be above 0 (volumes, ppO2), or null. */
+export function positiveIssue(v: number): SettingsIssue | null {
+  if (!Number.isFinite(v)) return 'notANumber';
+  return v > 0 ? null : 'notPositive';
 }
 
-function validBank(bank: O2Bank, s: Settings): boolean {
-  return (
-    [bank.pressure, bank.volume, bank.cylinderVolume].every(Number.isFinite) &&
-    bank.volume > 0 &&
-    bank.cylinderVolume > 0 &&
-    toAbsolute(bank.pressure, s) >= 0
+/**
+ * Issues with the settings, by field. The temperature is only checked for the van
+ * der Waals model, the only one that uses it. Each calculation looks at the fields
+ * it uses, the Settings screen at all of them.
+ */
+export function settingsIssues(s: Settings): Partial<Record<SettingsField, SettingsIssue>> {
+  const issues: Partial<Record<SettingsField, SettingsIssue>> = {};
+  const fraction = (f: number): SettingsIssue | null =>
+    !Number.isFinite(f) ? 'notANumber' : validFraction(f) ? null : 'notPercent';
+  const set = (field: SettingsField, issue: SettingsIssue | null) => {
+    if (issue) issues[field] = issue;
+  };
+  set('airO2', fraction(s.airO2));
+  for (const field of ['fillO2', 'stickMaxO2'] as const) {
+    const own = fraction(s[field]);
+    set(field, own ?? (Number.isFinite(s.airO2) && s[field] <= s.airO2 ? 'notAboveAir' : null));
+  }
+  set(
+    'atmosphericPressure',
+    !Number.isFinite(s.atmosphericPressure)
+      ? 'notANumber'
+      : s.atmosphericPressure < 0
+        ? 'negative'
+        : null,
   );
+  if (s.gasModel === 'vanDerWaals')
+    set(
+      'temperatureC',
+      !Number.isFinite(s.temperatureC)
+        ? 'notANumber'
+        : s.temperatureC <= VDW_MIN_TEMPERATURE_C
+          ? 'tooCold'
+          : null,
+    );
+  return issues;
+}
+
+/** True when none of the fields a calculation uses has an issue. */
+function settingsOk(s: Settings, fields: SettingsField[]): boolean {
+  const issues = settingsIssues(s);
+  return fields.every((f) => !issues[f]);
+}
+
+/** Fields every calculation uses: the gauge offset and the gas model's temperature. */
+const COMMON_FIELDS: SettingsField[] = ['atmosphericPressure', 'temperatureC'];
+
+/** Checks a cylinder; null when it is valid. */
+function stateError(c: CylinderState, s: Settings): BlendError | null {
+  if (!validFraction(c.fO2) || !Number.isFinite(c.pressure)) return 'invalidInput';
+  if (toAbsolute(c.pressure, s) < 0 || c.pressure > MAX_PRESSURE) return 'pressureOutOfRange';
+  return null;
+}
+
+function firstError(...errors: (BlendError | null)[]): Failure | null {
+  const error = errors.find((e) => e !== null);
+  return error ? { ok: false, error } : null;
+}
+
+/** Checks the O2 bank; null when it is valid. Its volume is a setting. */
+function bankError(bank: O2Bank, s: Settings): BlendError | null {
+  if (positiveIssue(bank.volume)) return 'invalidSettings';
+  if (positiveIssue(bank.cylinderVolume) || !Number.isFinite(bank.pressure)) return 'invalidInput';
+  if (toAbsolute(bank.pressure, s) < 0 || bank.pressure > MAX_PRESSURE) return 'pressureOutOfRange';
+  return null;
 }
 
 /** Amount left in a cylinder of mix fO2 vented to the atmosphere. */
 function ambientAmount(fO2: number, s: Settings): number {
-  return densityFromPressure(s.atmosphericPressure, fO2, s.gasModel, s.temperatureC);
+  return densityFromPressure(s.atmosphericPressure, fO2, s.gasModel, temperature(s));
 }
 
 /**
@@ -178,6 +258,9 @@ function ambientAmount(fO2: number, s: Settings): number {
  * non-negative additions of the lean (xl) and rich (xr) gases, and the smallest
  * such amount (lo). n0 cannot exceed n0start, nor go below the cylinder vented
  * to the atmosphere (or n0start if it is already lower).
+ *
+ * The target may lie outside [xl, xr] when the gas kept in the cylinder makes up
+ * the difference (e.g. a rich residual mix), so only the bounds decide.
  */
 function maxKept(
   n0start: number,
@@ -188,8 +271,11 @@ function maxKept(
   xr: number,
   s: Settings,
 ): { n0: number; lo: number } | Failure {
-  if (xf < xl - EPS) return { ok: false, error: 'targetBelowLeanGas' };
-  if (xf > xr + EPS) return { ok: false, error: 'targetAboveRichGas' };
+  const infeasible = (): Failure => {
+    if (xf > Math.max(xr, x0) + EPS) return { ok: false, error: 'targetAboveRichGas' };
+    if (xf < Math.min(xl, x0) - EPS) return { ok: false, error: 'targetBelowLeanGas' };
+    return { ok: false, error: 'impossible' };
+  };
   let lo = Math.min(ambientAmount(x0, s), n0start);
   let hi = n0start;
   // Each bound has the form c*n0 <= d.
@@ -199,14 +285,14 @@ function maxKept(
   ];
   for (const [c, d] of bounds) {
     if (Math.abs(c) < EPS) {
-      if (d < -EPS) return { ok: false, error: 'impossible' };
+      if (d < -EPS) return infeasible();
     } else if (c > 0) {
       hi = Math.min(hi, d / c);
     } else {
       lo = Math.max(lo, d / c);
     }
   }
-  if (lo > hi + EPS * Math.max(1, nf)) return { ok: false, error: 'impossible' };
+  if (lo > hi + EPS * Math.max(1, nf)) return infeasible();
   const n0 = Math.max(lo, Math.min(hi, n0start));
   return { n0, lo: Math.min(lo, n0) };
 }
@@ -222,9 +308,14 @@ export function planPartialPressure(
   s: Settings,
   bank?: O2Bank,
 ): PartialPressurePlan | Failure {
-  if (!validSettings(s)) return { ok: false, error: 'invalidSettings' };
-  if (!validState(start, s) || !validState(target, s)) return { ok: false, error: 'invalidInput' };
-  if (bank && !validBank(bank, s)) return { ok: false, error: 'invalidInput' };
+  if (!settingsOk(s, [...COMMON_FIELDS, 'airO2', 'fillO2']))
+    return { ok: false, error: 'invalidSettings' };
+  const inputError = firstError(
+    stateError(start, s),
+    stateError(target, s),
+    bank ? bankError(bank, s) : null,
+  );
+  if (inputError) return inputError;
 
   const x0 = start.fO2;
   const xf = target.fO2;
@@ -299,8 +390,10 @@ export function planStick(
   target: CylinderState,
   s: Settings,
 ): StickPlan | Failure {
-  if (!validSettings(s)) return { ok: false, error: 'invalidSettings' };
-  if (!validState(start, s) || !validState(target, s)) return { ok: false, error: 'invalidInput' };
+  if (!settingsOk(s, [...COMMON_FIELDS, 'airO2', 'stickMaxO2']))
+    return { ok: false, error: 'invalidSettings' };
+  const inputError = firstError(stateError(start, s), stateError(target, s));
+  if (inputError) return inputError;
 
   const x0 = start.fO2;
   const xf = target.fO2;
@@ -347,10 +440,12 @@ export function planTopOff(
   finalPressure: number,
   s: Settings,
 ): TopOffResult | Failure {
-  if (!validSettings(s)) return { ok: false, error: 'invalidSettings' };
+  if (!settingsOk(s, COMMON_FIELDS)) return { ok: false, error: 'invalidSettings' };
   const final = { fO2: topO2, pressure: finalPressure };
-  if (!validState(start, s) || !validState(final, s)) return { ok: false, error: 'invalidInput' };
+  const inputError = firstError(stateError(start, s), stateError(final, s));
+  if (inputError) return inputError;
   if (finalPressure < start.pressure - EPS) return { ok: false, error: 'finalBelowStart' };
+  if (toAbsolute(finalPressure, s) <= EPS) return { ok: false, error: 'noGas' };
 
   const n0 = amount(start.fO2, start.pressure, s);
   // The final amount depends on the final mix only through the gas model, so a
@@ -395,10 +490,13 @@ export function planEqualize(
   b: CylinderWithVolume,
   s: Settings,
 ): EqualizeResult | Failure {
-  if (!validSettings(s)) return { ok: false, error: 'invalidSettings' };
+  if (!settingsOk(s, COMMON_FIELDS)) return { ok: false, error: 'invalidSettings' };
+  const inputError = firstError(stateError(a, s), stateError(b, s));
+  if (inputError) return inputError;
   const volumesOk = [a.volume, b.volume].every((v) => Number.isFinite(v) && v > 0);
-  if (!validState(a, s) || !validState(b, s) || !volumesOk)
-    return { ok: false, error: 'invalidInput' };
+  if (!volumesOk) return { ok: false, error: 'invalidInput' };
+  if (Math.max(toAbsolute(a.pressure, s), toAbsolute(b.pressure, s)) <= EPS)
+    return { ok: false, error: 'noGas' };
 
   if (Math.abs(a.pressure - b.pressure) < EPS)
     return { ok: true, pressure: a.pressure, donor: null, aO2: a.fO2, bO2: b.fO2 };
@@ -437,4 +535,15 @@ export function planEqualize(
  */
 export function modMetres(fO2: number, maxPpO2: number): number {
   return 10 * (maxPpO2 / fO2 - 1);
+}
+
+/**
+ * MOD rounded down to the whole metre, or null when there is none (no O2, or the
+ * mix already exceeds maxPpO2 at the surface). The small tolerance keeps exact
+ * results whole despite floating point: 10 * (1.4 / 0.4 - 1) is 24.999999999999996.
+ */
+export function modWholeMetres(fO2: number, maxPpO2: number): number | null {
+  if (!(fO2 > 0) || !(maxPpO2 > 0)) return null;
+  const mod = Math.floor(modMetres(fO2, maxPpO2) + 1e-9);
+  return Number.isFinite(mod) && mod > 0 ? mod : null;
 }

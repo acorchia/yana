@@ -1,13 +1,8 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { modMetres } from './blending';
-import { formatNumber } from './form';
+import { modWholeMetres } from './blending';
+import { formatCompact } from './form';
 import { Language, Strings } from './i18n';
-
-/** O2 percentage for display: whole number when it is one at 0.1 % resolution. */
-export function formatPercent(fO2: number, language: Language): string {
-  const p = Math.round(fO2 * 1000) / 10;
-  return Number.isInteger(p) ? String(p) : formatNumber(p, 1, language);
-}
+import { useTheme } from './theme';
 
 function formatDate(d: Date, language: Language): string {
   const dd = String(d.getDate()).padStart(2, '0');
@@ -26,11 +21,14 @@ export interface LabelFields {
 }
 
 export function labelFields(fO2: number, maxPpO2: number, language: Language): LabelFields {
-  const mod = Math.floor(modMetres(fO2, maxPpO2));
+  const mod = modWholeMetres(fO2, maxPpO2);
   return {
-    nx: formatPercent(fO2, language),
-    mod: mod > 0 ? `${mod} m` : '—',
-    ppO2: `${formatNumber(maxPpO2, 1, language)} bar`,
+    // Whole percent on the label, rounded down. The MOD uses the exact fO2, not this
+    // value. The tolerance keeps whole values whole: 0.29 * 100 is 28.999999999999996.
+    nx: String(Math.floor(fO2 * 100 + 1e-9)),
+    mod: mod !== null ? `${mod} m` : '—',
+    // The value used for the MOD, not rounded: 1,35 bar must not read 1,4 bar.
+    ppO2: `${formatCompact(maxPpO2, 3, language)} bar`,
     date: formatDate(new Date(), language),
   };
 }
@@ -45,9 +43,12 @@ export function NitroxLabel(props: {
 }) {
   const { fO2, maxPpO2, t, language } = props;
   const f = labelFields(fO2, maxPpO2, language);
+  const { colors } = useTheme();
   return (
     <View style={styles.wrapper}>
-      {props.caption ? <Text style={styles.caption}>{props.caption}</Text> : null}
+      {props.caption ? (
+        <Text style={[styles.caption, { color: colors.text }]}>{props.caption}</Text>
+      ) : null}
       <View
         style={styles.label}
         accessible
@@ -81,25 +82,22 @@ export function NitroxLabel(props: {
 export const LABEL_GREEN = '#1B7A3A';
 export const LABEL_YELLOW = '#FFD60A';
 export const LABEL_INK = '#111111';
-const green = LABEL_GREEN;
-const yellow = LABEL_YELLOW;
-const ink = LABEL_INK;
 
 const styles = StyleSheet.create({
   wrapper: { alignItems: 'center', marginTop: 4 },
-  caption: { fontSize: 15, fontWeight: '600', color: ink, marginBottom: 6 },
+  caption: { fontSize: 15, fontWeight: '600', marginBottom: 6 },
   label: {
     width: 240,
     borderRadius: 10,
     borderWidth: 3,
-    borderColor: green,
+    borderColor: LABEL_GREEN,
     overflow: 'hidden',
-    backgroundColor: yellow,
+    backgroundColor: LABEL_YELLOW,
   },
-  band: { backgroundColor: green, paddingVertical: 6, alignItems: 'center' },
-  bandText: { color: yellow, fontSize: 22, fontWeight: '900', letterSpacing: 4 },
+  band: { backgroundColor: LABEL_GREEN, paddingVertical: 6, alignItems: 'center' },
+  bandText: { color: LABEL_YELLOW, fontSize: 22, fontWeight: '900', letterSpacing: 4 },
   body: { paddingHorizontal: 14, paddingVertical: 10 },
-  nx: { fontSize: 26, fontWeight: '800', color: ink, textAlign: 'center', marginBottom: 6 },
+  nx: { fontSize: 26, fontWeight: '800', color: LABEL_INK, textAlign: 'center', marginBottom: 6 },
   nxValue: { fontSize: 40, fontWeight: '900' },
   line: {
     flexDirection: 'row',
@@ -108,6 +106,6 @@ const styles = StyleSheet.create({
     borderTopColor: 'rgba(0,0,0,0.25)',
     paddingVertical: 4,
   },
-  key: { fontSize: 16, fontWeight: '700', color: ink },
-  value: { fontSize: 18, fontWeight: '800', color: ink },
+  key: { fontSize: 16, fontWeight: '700', color: LABEL_INK },
+  value: { fontSize: 18, fontWeight: '800', color: LABEL_INK },
 });
