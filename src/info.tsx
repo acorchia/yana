@@ -11,6 +11,11 @@ import { UpdateResult, checkForUpdate } from './update';
 const { appUrl: APP_URL, sourceUrl: SOURCE_URL } = app.expo.extra;
 
 const shareQr = require('../assets/share-qr.png');
+const PARTNER_LOGOS = [
+  { source: require('../assets/club-logo.gif'), label: 'Royal Wolu Plongée Club', width: 56, height: 56 },
+  { source: require('../assets/lifras-logo.png'), label: 'Lifras', width: 122, height: 34 },
+  { source: require('../assets/cmas-belgium-logo.png'), label: 'CMAS Belgium', width: 64, height: 64 },
+];
 
 // Must stay identical to the LICENSE file at the repository root.
 const LICENSE_TEXT = `MIT License
@@ -148,6 +153,17 @@ export function InfoScreen({
       <Card title={t.infoLicenseTitle}>
         <Text style={styles.license}>{LICENSE_TEXT}</Text>
       </Card>
+      <View style={styles.partners}>
+        {PARTNER_LOGOS.map((p) => (
+          <Image
+            key={p.label}
+            source={p.source}
+            style={{ width: p.width, height: p.height }}
+            accessibilityLabel={p.label}
+            accessibilityIgnoresInvertColors
+          />
+        ))}
+      </View>
     </>
   );
 }
@@ -175,4 +191,15 @@ const makeStyles = (colors: Palette) =>
     marginTop: 4,
   },
   qr: { width: 220, height: 220 },
+  // White in both themes: the logos are drawn for a light background.
+  partners: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-evenly',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 8,
+    marginTop: 4,
+  },
 });
