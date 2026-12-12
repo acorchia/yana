@@ -12,9 +12,27 @@ const { appUrl: APP_URL, sourceUrl: SOURCE_URL } = app.expo.extra;
 
 const shareQr = require('../assets/share-qr.png');
 const PARTNER_LOGOS = [
-  { source: require('../assets/club-logo.gif'), label: 'Royal Wolu Plongée Club', width: 56, height: 56 },
-  { source: require('../assets/lifras-logo.png'), label: 'Lifras', width: 122, height: 34 },
-  { source: require('../assets/cmas-belgium-logo.png'), label: 'CMAS Belgium', width: 64, height: 64 },
+  {
+    source: require('../assets/club-logo.gif'),
+    label: 'Royal Wolu Plongée Club',
+    url: 'https://woluplongee.be/wordpress/',
+    width: 56,
+    height: 56,
+  },
+  {
+    source: require('../assets/lifras-logo.png'),
+    label: 'Lifras',
+    url: 'https://lifras.be',
+    width: 122,
+    height: 34,
+  },
+  {
+    source: require('../assets/cmas-belgium-logo.png'),
+    label: 'CMAS Belgium',
+    url: 'https://cmas.be/',
+    width: 64,
+    height: 64,
+  },
 ];
 
 // Must stay identical to the LICENSE file at the repository root.
@@ -155,13 +173,18 @@ export function InfoScreen({
       </Card>
       <View style={styles.partners}>
         {PARTNER_LOGOS.map((p) => (
-          <Image
+          <Pressable
             key={p.label}
-            source={p.source}
-            style={{ width: p.width, height: p.height }}
+            onPress={() => Linking.openURL(p.url)}
+            accessibilityRole="link"
             accessibilityLabel={p.label}
-            accessibilityIgnoresInvertColors
-          />
+          >
+            <Image
+              source={p.source}
+              style={{ width: p.width, height: p.height }}
+              accessibilityIgnoresInvertColors
+            />
+          </Pressable>
         ))}
       </View>
     </>

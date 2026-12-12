@@ -10,6 +10,15 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '1.6.0',
+    date: '2026-12-13',
+    changes: {
+      fr: ['Logos du Royal Wolu Plongée Club, de la Lifras et de la CMAS en bas d\'Info, avec un lien vers leur site.'],
+      en: ['Royal Wolu Plongée Club, Lifras and CMAS logos at the bottom of Info, each linking to its site.'],
+      nl: ['Logo\'s van de Royal Wolu Plongée Club, Lifras en CMAS onderaan Info, met een link naar hun site.'],
+    },
+  },
+  {
     version: '1.5.1',
     date: '2026-12-12',
     changes: {
