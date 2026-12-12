@@ -10,6 +10,15 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '1.5.1',
+    date: '2026-12-12',
+    changes: {
+      fr: ['Avertissement raccourci ; termes néerlandais corrigés (aftoppen, regel de stick).'],
+      en: ['Shorter disclaimer; Dutch terms corrected (aftoppen, regel de stick).'],
+      nl: ['Kortere waarschuwing; Nederlandse termen verbeterd (aftoppen, regel de stick).'],
+    },
+  },
+  {
     version: '1.5.0',
     date: '2026-12-12',
     changes: {
@@ -119,7 +128,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
         'Web app that works offline.',
       ],
       nl: [
-        'Partiële druk, stick, bijvullen en overvullen.',
+        'Partiële druk, stick, aftoppen en overvullen.',
         'EAN-etiket met MOD en datum.',
         'Optie zuurstoffles bij partiële druk.',
         'Webapp die ook zonder verbinding werkt.',
