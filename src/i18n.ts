@@ -36,6 +36,7 @@ const en = {
     'Minimum O2 bank pressure: rounded up to 0.1 bar.',
     'Other pressures: to the nearest 0.1 bar; an addition under 0.1 bar is shown as such.',
     'O2 in the results: to the nearest 0.1 %.',
+    'Compressor fill time: rounded up to the minute.',
   ],
   infoDisclaimerTitle: 'Disclaimer',
   infoDisclaimer:
@@ -127,6 +128,11 @@ const en = {
   settingO2BankVolume: 'O2 bank volume',
   o2BankNote:
     'When on, partial pressure asks for the cylinder volume and the bank pressure. The O2 flows by equalization: the cylinder cannot go above the pressure left in the bank, so the app bleeds the cylinder further if needed. The bank holds the fill gas above.',
+  settingCompressor: 'Compressor fill time',
+  settingCompressorCapacity: 'Compressor output (free air)',
+  compressorNote:
+    'When on, partial pressure, stick and top-off ask for the cylinder volume and estimate the time the compressor needs. The estimate assumes a constant output; a real fill usually takes longer.',
+  fillTime: (d: string) => `Estimated compressor time: ${d}`,
   settingAirO2: 'O2 in air',
   settingFillO2: 'O2 of the fill gas (partial pressure)',
   settingStickMax: 'Maximum O2 from the stick',
@@ -174,6 +180,7 @@ const fr: Strings = {
     "Pression minimale de la bouteille d'O2 : arrondie au 0,1 bar supérieur.",
     'Autres pressions : au 0,1 bar le plus proche ; un ajout de moins de 0,1 bar est signalé comme tel.',
     "O2 des résultats : au 0,1 % le plus proche.",
+    'Temps de gonflage au compresseur : arrondi à la minute supérieure.',
   ],
   infoDisclaimerTitle: 'Avertissement',
   infoDisclaimer:
@@ -261,6 +268,11 @@ const fr: Strings = {
   settingO2BankVolume: "Volume de la bouteille d'O2",
   o2BankNote:
     "Si activé, la pression partielle demande le volume du bloc et la pression de la bouteille. L'O2 passe par équilibrage : le bloc ne peut pas dépasser la pression qui reste dans la bouteille, l'appli fait donc vider le bloc davantage si nécessaire. La bouteille contient le gaz de gonflage ci-dessus.",
+  settingCompressor: 'Temps de gonflage au compresseur',
+  settingCompressorCapacity: 'Débit du compresseur (air libre)',
+  compressorNote:
+    "Si activé, la pression partielle, le stick et le remplissage demandent le volume du bloc et estiment le temps de compresseur. L'estimation suppose un débit constant ; un vrai gonflage prend en général plus longtemps.",
+  fillTime: (d) => `Temps de gonflage estimé : ${d}`,
   settingAirO2: "O2 de l'air",
   settingFillO2: 'O2 du gaz de gonflage (pression partielle)',
   settingStickMax: 'O2 maximal du stick',
@@ -307,6 +319,7 @@ const nl: Strings = {
     'Minimale druk in de zuurstoffles: afgerond naar boven op 0,1 bar.',
     'Andere drukken: op 0,1 bar nauwkeurig; een toevoeging van minder dan 0,1 bar wordt als zodanig vermeld.',
     'O2 in de resultaten: op 0,1 % nauwkeurig.',
+    'Vultijd met de compressor: afgerond naar boven op de minuut.',
   ],
   infoDisclaimerTitle: 'Waarschuwing',
   infoDisclaimer:
@@ -394,6 +407,11 @@ const nl: Strings = {
   settingO2BankVolume: 'Volume van de zuurstoffles',
   o2BankNote:
     'Indien ingeschakeld vraagt partiële druk het volume van de fles en de druk van de zuurstoffles. De O2 stroomt over door drukvereffening: de fles kan niet boven de druk komen die in de zuurstoffles overblijft, dus laat de app de fles zo nodig verder aflaten. De zuurstoffles bevat het vulgas hierboven.',
+  settingCompressor: 'Vultijd met de compressor',
+  settingCompressorCapacity: 'Debiet van de compressor (vrije lucht)',
+  compressorNote:
+    'Indien ingeschakeld vragen partiële druk, stick en bijvullen het volume van de fles en schatten ze de tijd met de compressor. De schatting gaat uit van een constant debiet; een echte vulling duurt meestal langer.',
+  fillTime: (d) => `Geschatte vultijd: ${d}`,
   settingAirO2: 'O2 in lucht',
   settingFillO2: 'O2 van het vulgas (partiële druk)',
   settingStickMax: 'Maximale O2 van de stick',

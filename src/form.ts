@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   CylinderState,
+  Compressor,
   CylinderWithVolume,
   DEFAULT_MAX_PPO2,
   DEFAULT_SETTINGS,
@@ -17,7 +18,7 @@ export interface MixForm {
   startPressure: string;
   targetO2: string;
   targetPressure: string;
-  /** Partial pressure with an O2 bank only. */
+  /** With an O2 bank (partial pressure) or the compressor fill time. */
   cylinderVolume: string;
   bankPressure: string;
 }
@@ -34,6 +35,10 @@ export interface SettingsForm {
   /** Partial pressure: take the fill O2 from a bank by equalization. */
   o2Bank: boolean;
   o2BankVolume: string;
+  /** Estimate the compressor fill time on the partial pressure, stick and top-off screens. */
+  compressor: boolean;
+  /** Compressor output in m³/h of free air. */
+  compressorCapacity: string;
   language: Language;
   theme: ThemeMode;
 }
@@ -43,6 +48,8 @@ export interface TopOffForm {
   startPressure: string;
   topO2: string;
   finalPressure: string;
+  /** With the compressor fill time only. */
+  cylinderVolume: string;
 }
 
 export interface EqualizeForm {
@@ -92,6 +99,8 @@ export const DEFAULT_SETTINGS_FORM: SettingsForm = {
   maxPpO2: String(DEFAULT_MAX_PPO2),
   o2Bank: false,
   o2BankVolume: '50',
+  compressor: false,
+  compressorCapacity: '6',
   language: 'fr',
   theme: 'system',
 };
@@ -101,6 +110,7 @@ export const DEFAULT_TOP_OFF: TopOffForm = {
   startPressure: '50',
   topO2: '20.9',
   finalPressure: '200',
+  cylinderVolume: '12',
 };
 
 export const DEFAULT_EQUALIZE: EqualizeForm = {
@@ -156,6 +166,13 @@ export function formatCompact(n: number, maxDigits: number, language: Language):
   return LANGUAGES[language].european ? s.replace('.', ',') : s;
 }
 
+/** A duration in whole minutes, rounded up: 24 min / 1 h 05 min. */
+export function formatDuration(minutes: number): string {
+  const total = Math.max(1, Math.ceil(minutes - 1e-9));
+  if (total < 60) return `${total} min`;
+  return `${Math.floor(total / 60)} h ${String(total % 60).padStart(2, '0')} min`;
+}
+
 /** O2 fraction as a percentage at 0.1 % resolution: 32 / 32,5. */
 export function formatPercent(fO2: number, language: Language): string {
   return formatCompact(fO2 * 100, 1, language);
@@ -188,6 +205,21 @@ export function toEqualize(form: EqualizeForm): { a: CylinderWithVolume; b: Cyli
   return {
     a: { ...cylinder(form.aO2, form.aPressure), volume: parseNumber(form.aVolume) },
     b: { ...cylinder(form.bO2, form.bPressure), volume: parseNumber(form.bVolume) },
+  };
+}
+
+/**
+ * Cylinder volume (L) and compressor output (m³/h) for the fill time, or undefined
+ * when the setting is off.
+ */
+export function toCompressor(
+  cylinderVolume: string,
+  settings: SettingsForm,
+): Compressor | undefined {
+  if (!settings.compressor) return undefined;
+  return {
+    cylinderVolume: parseNumber(cylinderVolume),
+    capacity: parseNumber(settings.compressorCapacity),
   };
 }
 

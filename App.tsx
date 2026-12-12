@@ -13,6 +13,7 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import {
   STICK_WARNING_O2,
   SettingsIssue,
+  fillMinutes,
   modWholeMetres,
   planEqualize,
   planPartialPressure,
@@ -38,6 +39,7 @@ import {
   TopOffForm,
   formatCompact,
   formatDown,
+  formatDuration,
   formatNumber,
   formatPercent,
   formatUp,
@@ -45,6 +47,7 @@ import {
   loadState,
   parseNumber,
   saveState,
+  toCompressor,
   toCylinders,
   toEqualize,
   toO2Bank,
@@ -214,6 +217,39 @@ function ResetLink({ t, onPress }: { t: Strings; onPress: () => void }) {
   return <LinkButton label={t.resetDefaults} onPress={onPress} />;
 }
 
+/** Cylinder volume field, with its error when the value is not above 0. */
+function VolumeField(props: { t: Strings; value: string; onChange: (text: string) => void }) {
+  const appStyles = useThemedStyles(makeAppStyles);
+  const issue = positiveIssue(parseNumber(props.value));
+  return (
+    <Row>
+      <NumberField
+        label={props.t.cylinderVolume}
+        unit="L"
+        value={props.value}
+        onChange={props.onChange}
+        error={issue ? props.t.fieldIssues[issue]('') : null}
+      />
+      <View style={appStyles.flex} />
+    </Row>
+  );
+}
+
+/** Estimated compressor time, or nothing when the setting is off or it cannot be computed. */
+function FillTime(props: {
+  t: Strings;
+  amount: number;
+  cylinderVolume: string;
+  settings: SettingsForm;
+}) {
+  const appStyles = useThemedStyles(makeAppStyles);
+  const compressor = toCompressor(props.cylinderVolume, props.settings);
+  if (!compressor) return null;
+  const minutes = fillMinutes(props.amount, compressor, toSettings(props.settings));
+  if (minutes === null) return null;
+  return <Text style={appStyles.big}>{props.t.fillTime(formatDuration(minutes))}</Text>;
+}
+
 function LabelCard(props: {
   t: Strings;
   settings: SettingsForm;
@@ -318,6 +354,7 @@ function MixScreen(props: {
     [mode, form, props.settings, t, lang],
   );
   const withBank = mode === 'partialPressure' && props.settings.o2Bank;
+  const withVolume = withBank || props.settings.compressor;
 
   return (
     <>
@@ -329,16 +366,8 @@ function MixScreen(props: {
           onO2={set('startO2')}
           onPressure={set('startPressure')}
         />
-        {withBank ? (
-          <Row>
-            <NumberField
-              label={t.cylinderVolume}
-              unit="L"
-              value={form.cylinderVolume}
-              onChange={set('cylinderVolume')}
-            />
-            <View style={appStyles.flex} />
-          </Row>
+        {withVolume ? (
+          <VolumeField t={t} value={form.cylinderVolume} onChange={set('cylinderVolume')} />
         ) : null}
       </Card>
       {withBank ? (
@@ -372,6 +401,14 @@ function MixScreen(props: {
           <Steps steps={outcome.steps} />
         )}
         {outcome.bankAfter ? <Text style={appStyles.big}>{outcome.bankAfter}</Text> : null}
+        {outcome.compressorAmount ? (
+          <FillTime
+            t={t}
+            amount={outcome.compressorAmount}
+            cylinderVolume={form.cylinderVolume}
+            settings={props.settings}
+          />
+        ) : null}
         {outcome.warning ? <Message text={outcome.warning} warning /> : null}
         <Text style={appStyles.note}>{t.analyse}</Text>
       </Card>
@@ -389,7 +426,14 @@ function describePlan(
   settingsForm: SettingsForm,
   t: Strings,
   lang: Language,
-): { steps: string[]; error?: string; bankAfter?: string; warning?: string } {
+): {
+  steps: string[];
+  error?: string;
+  bankAfter?: string;
+  warning?: string;
+  /** Gas the compressor delivers, in mol per litre of cylinder. */
+  compressorAmount?: number;
+} {
   const { start, target } = toCylinders(form);
   const settings = toSettings(settingsForm);
   const bar = (p: number) => formatNumber(p, 1, lang);
@@ -422,7 +466,7 @@ function describePlan(
     }
     if (shown(plan.topOffAdded)) steps.push(t.stepTopOff(bar(plan.final), added(plan.topOffAdded)));
     const bankAfter = plan.bankAfter !== null ? t.bankAfter(bar(plan.bankAfter)) : undefined;
-    return { steps, bankAfter };
+    return { steps, bankAfter, compressorAmount: plan.compressorAmount };
   }
 
   const plan = planStick(start, target, settings);
@@ -436,7 +480,7 @@ function describePlan(
     plan.stickO2 !== null && plan.stickO2 > STICK_WARNING_O2 + 1e-9
       ? t.stickWarning(formatPercent(STICK_WARNING_O2, lang))
       : undefined;
-  return { steps, warning };
+  return { steps, warning, compressorAmount: plan.compressorAmount };
 }
 
 function TopOffScreen(props: {
@@ -465,6 +509,9 @@ function TopOffScreen(props: {
           onO2={set('startO2')}
           onPressure={set('startPressure')}
         />
+        {props.settings.compressor ? (
+          <VolumeField t={t} value={form.cylinderVolume} onChange={set('cylinderVolume')} />
+        ) : null}
       </Card>
       <Card title={t.topOffGas}>
         <GasFields
@@ -478,9 +525,17 @@ function TopOffScreen(props: {
       </Card>
       <Card title={t.inCylinder}>
         {result.ok ? (
-          <Text style={appStyles.big}>
-            {t.resultMix(formatPercent(result.fO2, lang), formatNumber(result.pressure, 1, lang))}
-          </Text>
+          <>
+            <Text style={appStyles.big}>
+              {t.resultMix(formatPercent(result.fO2, lang), formatNumber(result.pressure, 1, lang))}
+            </Text>
+            <FillTime
+              t={t}
+              amount={result.compressorAmount}
+              cylinderVolume={form.cylinderVolume}
+              settings={props.settings}
+            />
+          </>
         ) : (
           <Message text={t.errors[result.error]} warning />
         )}
@@ -578,6 +633,7 @@ function settingsErrors(form: SettingsForm, t: Strings) {
     // Not blending settings: the label's ppO2 and the O2 bank volume.
     maxPpO2: message(positiveIssue(parseNumber(form.maxPpO2))),
     o2BankVolume: message(positiveIssue(parseNumber(form.o2BankVolume))),
+    compressorCapacity: message(positiveIssue(parseNumber(form.compressorCapacity))),
   };
 }
 
@@ -646,6 +702,29 @@ function SettingsScreen(props: {
           </>
         ) : null}
         <Text style={appStyles.note}>{t.o2BankNote}</Text>
+      </Card>
+      <Card title={t.settingCompressor}>
+        <Segmented
+          value={form.compressor}
+          onChange={(compressor) => props.onChange({ ...form, compressor })}
+          options={[
+            { value: true, label: t.yes },
+            { value: false, label: t.no },
+          ]}
+        />
+        {form.compressor ? (
+          <>
+            <View style={appStyles.spacer} />
+            <NumberField
+              label={t.settingCompressorCapacity}
+              unit="m³/h"
+              value={form.compressorCapacity}
+              onChange={set('compressorCapacity')}
+              error={errors.compressorCapacity}
+            />
+          </>
+        ) : null}
+        <Text style={appStyles.note}>{t.compressorNote}</Text>
       </Card>
       <Card title={t.settingModel}>
         <Segmented

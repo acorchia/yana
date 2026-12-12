@@ -94,6 +94,14 @@ export interface O2Bank {
   cylinderVolume: number;
 }
 
+/** Compressor used to estimate the fill time. */
+export interface Compressor {
+  /** Water volume of the cylinder being filled, in litres. */
+  cylinderVolume: number;
+  /** Output in m³/h of free air, as rated by the maker. */
+  capacity: number;
+}
+
 export interface PartialPressurePlan {
   ok: true;
   /** Pressure to bleed down to, or null when no bleed is needed. */
@@ -106,6 +114,8 @@ export interface PartialPressurePlan {
   topOffAdded: number;
   /** Bank pressure after the O2 transfer, or null when no bank was given. */
   bankAfter: number | null;
+  /** Gas the compressor delivers (the air top-off), in mol per litre of cylinder. */
+  compressorAmount: number;
 }
 
 export interface StickPlan {
@@ -115,6 +125,8 @@ export interface StickPlan {
   stickO2: number | null;
   final: number;
   added: number;
+  /** Gas the compressor delivers, in mol per litre of cylinder. */
+  compressorAmount: number;
 }
 
 export type Failure = {
@@ -382,6 +394,7 @@ export function planPartialPressure(
     o2Added: afterO2 - startP,
     topOffAdded: target.pressure - afterO2,
     bankAfter,
+    compressorAmount: Math.max(0, nf - n0 - a),
   };
 }
 
@@ -419,6 +432,7 @@ export function planStick(
     stickO2,
     final: target.pressure,
     added: target.pressure - startP,
+    compressorAmount: Math.max(0, added),
   };
 }
 
@@ -428,6 +442,8 @@ export interface TopOffResult {
   fO2: number;
   pressure: number;
   added: number;
+  /** Gas the compressor delivers, in mol per litre of cylinder. */
+  compressorAmount: number;
 }
 
 /**
@@ -452,8 +468,9 @@ export function planTopOff(
   // fixed-point iteration converges at once for an ideal gas and in a few steps
   // for van der Waals.
   let xf = start.fO2;
+  let nf = n0;
   for (let i = 0; i < 50; i++) {
-    const nf = amount(xf, finalPressure, s);
+    nf = amount(xf, finalPressure, s);
     const next = nf > EPS ? (n0 * start.fO2 + (nf - n0) * topO2) / nf : topO2;
     if (Math.abs(next - xf) < 1e-12) {
       xf = next;
@@ -461,7 +478,31 @@ export function planTopOff(
     }
     xf = next;
   }
-  return { ok: true, fO2: xf, pressure: finalPressure, added: finalPressure - start.pressure };
+  return {
+    ok: true,
+    fO2: xf,
+    pressure: finalPressure,
+    added: finalPressure - start.pressure,
+    compressorAmount: Math.max(0, nf - n0),
+  };
+}
+
+/**
+ * Estimated compressor time in minutes to deliver `amountPerLitre` (mol per litre of
+ * cylinder), or null when the inputs do not allow it. The gas is counted as free air
+ * (at the atmospheric pressure setting) and divided by the rated output:
+ *   time = cylinder volume * amount / free-air density / output
+ * which for an ideal gas is the usual volume * pressure rise / atmospheric pressure /
+ * output (https://calculator.academy/air-compressor-fill-time-calculator/). The output
+ * is taken as constant; a real fill usually takes longer.
+ */
+export function fillMinutes(amountPerLitre: number, c: Compressor, s: Settings): number | null {
+  if (positiveIssue(c.cylinderVolume) || positiveIssue(c.capacity)) return null;
+  if (!(amountPerLitre > 0) || !settingsOk(s, [...COMMON_FIELDS, 'airO2'])) return null;
+  const freeAirDensity = ambientAmount(s.airO2, s);
+  if (!(freeAirDensity > 0)) return null;
+  const freeAirLitres = (amountPerLitre * c.cylinderVolume) / freeAirDensity;
+  return freeAirLitres / ((c.capacity * 1000) / 60);
 }
 
 export interface CylinderWithVolume extends CylinderState {

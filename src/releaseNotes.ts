@@ -10,6 +10,15 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '1.5.0',
+    date: '2026-12-12',
+    changes: {
+      fr: ['Temps de gonflage estimé selon le débit du compresseur (option dans les Réglages).'],
+      en: ['Estimated fill time from the compressor output (option in the Settings).'],
+      nl: ['Geschatte vultijd volgens het debiet van de compressor (optie in de Instellingen).'],
+    },
+  },
+  {
     version: '1.4.1',
     date: '2026-12-11',
     changes: {
